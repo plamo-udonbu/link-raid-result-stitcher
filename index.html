@@ -1,0 +1,1271 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>リンクレイド リザルト結合</title>
+<style>
+  :root{
+    --bg:#eceef1; --panel:#ffffff; --panel2:#f6f7f9; --ink:#1d2126; --sub:#5c646e;
+    --line:#d5d9df; --gold:#a87f2d; --gold-ink:#7d5c17; --gold-soft:#f3e9d2;
+    --ok:#1e7a46; --warn:#b3540e; --danger:#b3261e; --shadow:0 1px 3px rgba(20,24,30,.08);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#121418; --panel:#1b1e24; --panel2:#22262e; --ink:#eceef1; --sub:#a7aeb8;
+      --line:#333842; --gold:#d3ab5e; --gold-ink:#e3c07a; --gold-soft:#33301f;
+      --ok:#5cc98a; --warn:#eda15c; --danger:#f08a84; --shadow:0 1px 3px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
+    line-height:1.55;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  main{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+  h1{font-size:1.25rem;margin:0 0 4px;letter-spacing:.02em}
+  .lead{color:var(--sub);margin:0 0 18px;font-size:.92rem;text-align:left}
+  .layout{display:grid;grid-template-columns:minmax(340px,460px) 1fr;gap:18px;align-items:start}
+  @media (max-width:860px){.layout{grid-template-columns:1fr}}
+  section.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px 16px 16px;margin-bottom:18px}
+  section.panel h2{font-size:1rem;margin:0}
+  /* Collapsible panels: the body is hidden (not just covered) while closed,
+     so buttons and sliders inside cannot be tapped by accident. */
+  .panel-toggle,.panel-header{
+    display:flex;align-items:center;gap:8px;width:100%;min-height:48px;
+    padding:6px 2px;border:0;background:none;color:var(--ink);
+    font:inherit;font-weight:700;text-align:left;
+  }
+  .panel-toggle{
+    cursor:pointer;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  }
+  .panel-title{flex:1;min-width:0}
+  .panel-summary{color:var(--sub);font-size:.82rem;font-weight:400;white-space:nowrap}
+  .panel-summary.warn{color:var(--warn);font-weight:700}
+  .chev{
+    flex:none;display:inline-flex;align-items:center;justify-content:center;
+    width:40px;height:40px;border:1px solid var(--line);border-radius:10px;
+    background:var(--panel2);color:var(--gold-ink);font-size:1rem;line-height:1;
+  }
+  .panel-body{padding-top:6px}
+  .panel-body[hidden]{display:none}
+  /* Panels that cannot be used yet (② needs 2+ images, ③ needs 1+) stay
+     visible so the numbering has no gap, but their ▽ toggle is disabled. */
+  .panel-toggle:disabled{cursor:default;color:var(--sub)}
+  .panel-toggle:disabled .step{opacity:.45}
+  .panel-toggle:disabled .chev{opacity:.45}
+  .step{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;
+    background:var(--gold);color:#fff;font-size:.82rem;font-weight:700;flex:none}
+  @media (prefers-color-scheme: dark){.step{color:#1b1e24}}
+  .hint{color:var(--sub);font-size:.85rem;margin:6px 0 0;text-align:left}
+  /* drop zone */
+  #drop{
+    border:2px dashed var(--gold);border-radius:12px;background:var(--gold-soft);
+    padding:26px 16px;cursor:pointer;transition:background .15s;
+    touch-action:manipulation;
+  }
+  #drop.over{background:var(--panel2)}
+  #drop strong{display:block;font-size:1.02rem;margin-bottom:4px;text-align:center}
+  #drop span{display:block;color:var(--sub);font-size:.86rem;text-align:left}
+  #fileInput{display:none}
+  /* thumbnail list */
+  #thumbs{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+  #thumbs li{
+    display:flex;align-items:center;gap:10px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+  }
+  #thumbs li.dragging{opacity:.45}
+  #thumbs img{width:96px;height:44px;object-fit:cover;border-radius:6px;flex:none;background:#000}
+  .thumb-meta{min-width:0;flex:1}
+  .thumb-name{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thumb-sub{font-size:.78rem;color:var(--sub)}
+  .icon-btn{
+    min-width:40px;min-height:40px;border:1px solid var(--line);border-radius:9px;
+    background:var(--panel);color:var(--ink);font-size:1rem;cursor:pointer;flex:none;
+    display:inline-flex;align-items:center;justify-content:center;padding:0 8px;
+    touch-action:manipulation;
+  }
+  .icon-btn:disabled{opacity:.35;cursor:default}
+  .icon-btn.danger{color:var(--danger)}
+  .empty{color:var(--sub);font-size:.88rem;text-align:left;padding:10px 0 2px}
+  .sort-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  /* seam controls */
+  .seam{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--panel2)}
+  .seam-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .seam-title{font-weight:700;font-size:.92rem}
+  .seam-status{font-size:.8rem;color:var(--sub)}
+  .seam-status.ok{color:var(--ok)}
+  .seam-status.warn{color:var(--warn);font-weight:700}
+  .rowctl{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+  .rowctl label{font-size:.86rem;color:var(--sub);flex:none}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{
+    min-width:44px;min-height:40px;border:0;background:var(--panel);color:var(--ink);
+    font-size:.9rem;cursor:pointer;padding:0 10px;touch-action:manipulation;
+  }
+  .seg button + button{border-left:1px solid var(--line)}
+  .seg button[aria-pressed="true"]{background:var(--gold);color:#fff;font-weight:700}
+  @media (prefers-color-scheme: dark){.seg button[aria-pressed="true"]{color:#1b1e24}}
+  input[type="range"]{flex:1;min-width:120px;min-height:40px;accent-color:var(--gold);cursor:pointer;touch-action:pan-y}
+  .val{font-variant-numeric:tabular-nums;font-size:.88rem;min-width:64px;text-align:right;flex:none}
+  /* guide */
+  .guide{position:relative;border-radius:10px;overflow:hidden;background:#000;line-height:0}
+  .guide img{width:100%;height:auto;display:block}
+  .guide .zone{position:absolute;left:0;right:0;background:rgba(211,171,94,.28);pointer-events:none}
+  .guide .zone span{
+    position:absolute;left:8px;top:4px;font-size:.72rem;line-height:1.3;color:#fff;font-weight:700;
+    text-shadow:0 1px 3px rgba(0,0,0,.8);
+  }
+  .guide .zone.bottom span{top:auto;bottom:4px}
+  .guide .gline{position:absolute;left:0;right:0;height:2px;background:var(--gold);pointer-events:none}
+  .ctl{margin-top:14px}
+  .ctl-head{display:flex;justify-content:space-between;align-items:baseline}
+  .ctl-head label{font-size:.9rem;font-weight:600}
+  .ctl .rowctl{margin-top:2px}
+  /* preview */
+  #previewWrap{text-align:center}
+  #preview{max-width:100%;height:auto;border-radius:10px;background:#101216;display:none;margin:0 auto}
+  #previewMeta{color:var(--sub);font-size:.86rem;margin:10px 0 0;font-variant-numeric:tabular-nums;text-align:left}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .btn{
+    min-height:46px;padding:0 20px;border-radius:11px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--ink);font-size:.95rem;font-weight:600;cursor:pointer;
+    touch-action:manipulation;
+  }
+  .btn.primary{background:var(--gold);border-color:var(--gold);color:#fff}
+  @media (prefers-color-scheme: dark){.btn.primary{color:#1b1e24}}
+  .btn:disabled{opacity:.4;cursor:default}
+  #msg{font-size:.88rem;margin:10px 0 0;min-height:1.2em;text-align:left;white-space:pre-line}
+  #msg.warn{color:var(--warn)}
+  #msg.ok{color:var(--ok)}
+  .small-btn{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink);font-size:.86rem;cursor:pointer;touch-action:manipulation}
+  .small-btn:disabled{opacity:.4;cursor:default}
+</style>
+</head>
+<body>
+<main>
+  <h1>リンクレイドのリザルト画面を１枚に結合するわ</h1>
+  <p class="lead">スクロールして撮った複数枚のスクリーンショットを、参加者の行が等間隔に並ぶ1枚の画像に結合するわ。<br>順序は重なった行の照合とスクロールバーの位置から、自動で並べ替えるのよ。<br>①②③は▽ボタンで開いたときだけ操作できるわ。<br>処理はすべてこの端末の中で行うから、画像が送信されることはないわ。</p>
+
+  <div class="layout">
+    <div>
+      <section class="panel" id="panel1">
+        <h2><button class="panel-toggle" id="toggle1" type="button" aria-expanded="true" aria-controls="body1">
+          <span class="step">1</span><span class="panel-title">画像を入れてちょうだい</span>
+          <span class="panel-summary" id="summary1"></span><span class="chev" aria-hidden="true">△</span>
+        </button></h2>
+        <div class="panel-body" id="body1">
+          <div id="drop" role="button" tabindex="0" aria-label="画像を選択してちょうだい">
+            <strong>ここに画像をドロップ、タップでも選べるわ</strong>
+            <span>複数枚まとめて選べるわ。<br>貼り付け（Ctrl+V）にも対応しているのよ</span>
+          </div>
+          <input id="fileInput" type="file" accept="image/*" multiple>
+          <ul id="thumbs"></ul>
+          <p class="empty" id="thumbsEmpty">まだ画像がないわね。<br>リザルト画面を撮ったものを入れてちょうだい。</p>
+          <p class="hint">ファイル名や選んだ順序は当てにならないから、追加したときに自動で並べ替えるわ。<br>違う場合は↑↓ボタンやドラッグで入れ替えてちょうだい。</p>
+          <div class="sort-row">
+            <button class="small-btn" id="autoSortBtn" type="button" disabled>自動判定に戻すわ</button>
+            <span class="hint" style="margin:0">重なった行とスクロールバーの位置で判定するのよ</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="seamPanel">
+        <h2><button class="panel-toggle" id="toggle2" type="button" aria-expanded="false" aria-controls="body2" disabled>
+          <span class="step">2</span><span class="panel-title">継ぎ目を見てちょうだい</span>
+          <span class="panel-summary" id="summary2">2枚以上</span><span class="chev" aria-hidden="true">▽</span>
+        </button></h2>
+        <div class="panel-body" id="body2" hidden>
+          <p class="hint" style="margin-top:0">重なった行が一致するか、スクロールバーの移動量から、進んだ行数を判定するわ。<br>「要確認」の継ぎ目は、順序と行数を見直してちょうだい。</p>
+          <div class="sort-row">
+            <button class="small-btn" id="seamAutoBtn" type="button" disabled>自動判定に戻すわ</button>
+            <span class="hint" style="margin:0">行数と微調整を、自動判定の値に戻すのよ</span>
+          </div>
+          <div id="seams" style="margin-top:12px"></div>
+        </div>
+      </section>
+
+      <section class="panel" id="adjustPanel">
+        <h2><button class="panel-toggle" id="toggle3" type="button" aria-expanded="false" aria-controls="body3" disabled>
+          <span class="step">3</span><span class="panel-title">切り取り位置を整えて</span>
+          <span class="panel-summary" id="summary3">未追加</span><span class="chev" aria-hidden="true">▽</span>
+        </button></h2>
+        <div class="panel-body" id="body3" hidden>
+          <div class="sort-row" style="margin:0 0 12px">
+            <button class="small-btn" id="adjustAutoBtn" type="button" disabled>自動判定に戻すわ</button>
+            <span class="hint" style="margin:0">切り取り位置などを、最初の自動判定に戻すのよ</span>
+          </div>
+          <div class="guide" id="guide">
+            <img id="guideImg" alt="1枚目のスクリーンショット">
+            <div class="zone" id="zoneTop"><span>ヘッダー（1枚目だけ残すわ）</span></div>
+            <div class="zone bottom" id="zoneBottom"><span>フッター（最後の1枚だけ残すわ）</span></div>
+            <div class="gline" id="lineTop"></div>
+            <div class="gline" id="lineBottom"></div>
+          </div>
+
+          <div class="ctl">
+            <div class="ctl-head"><label for="headerRange">ヘッダーの下端</label><span class="val" id="headerVal"></span></div>
+            <div class="rowctl"><input type="range" id="headerRange" min="12" max="34" step="0.1"></div>
+          </div>
+          <div class="ctl">
+            <div class="ctl-head"><label for="footerRange">フッターの上端</label><span class="val" id="footerVal"></span></div>
+            <div class="rowctl"><input type="range" id="footerRange" min="58" max="90" step="0.1"></div>
+          </div>
+          <div class="ctl">
+            <div class="ctl-head"><label for="pitchRange">行ピッチ（参加者2人分の行の高さ）</label><span class="val" id="pitchVal"></span></div>
+            <div class="rowctl">
+              <input type="range" id="pitchRange" min="15" max="36" step="0.05">
+              <button class="small-btn" id="pitchAuto" type="button">自動検出に戻すわ</button>
+            </div>
+          </div>
+          <div class="ctl">
+            <div class="ctl-head"><label for="blendRange">継ぎ目のぼかし</label><span class="val" id="blendVal"></span></div>
+            <div class="rowctl"><input type="range" id="blendRange" min="0" max="48" step="1"></div>
+            <p class="hint">背景の切り替わりが目立つときは大きくしてちょうだい。<br>アイコンに重なる場合は小さくするのよ。</p>
+          </div>
+          <div class="ctl">
+            <div class="rowctl" style="margin-top:0">
+              <label>スクロールバーを消す</label>
+              <div class="seg">
+                <button type="button" id="maskOn" aria-pressed="true">消す</button>
+                <button type="button" id="maskOff" aria-pressed="false">残す</button>
+              </div>
+            </div>
+            <p class="hint">右端のスクロールバーと左端の目印を、周囲の背景で塗りつぶすわ。<br>端末によって位置が違う場合は「残す」にしてちょうだい。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel" id="previewPanel">
+      <h2><div class="panel-header">
+        <span class="step">4</span><span class="panel-title">結合結果よ</span>
+        <span class="panel-summary" id="summary4"></span>
+      </div></h2>
+      <div class="panel-body">
+        <div id="previewWrap">
+          <canvas id="preview"></canvas>
+          <p class="empty" id="previewEmpty">画像を追加すれば、ここに結合結果が表示されるわ。</p>
+          <p id="previewMeta"></p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="remakeBtn" type="button" disabled>再作成</button>
+          <button class="btn primary" id="dlPng" type="button" disabled>PNGで保存</button>
+          <button class="btn" id="dlJpeg" type="button" disabled>JPEGで保存</button>
+          <button class="btn" id="copyBtn" type="button" disabled>画像コピー</button>
+          <button class="btn" id="resetBtn" type="button" disabled>別の結合</button>
+        </div>
+        <p class="hint">保存した画像は、ブラウザのダウンロードとしてダウンロードフォルダに入るわ。<br>保存先を毎回聞く設定なら、その都度選べるのよ。<br>コピーはファイルにはならず、クリップボードに入るだけよ。</p>
+        <p id="msg" role="status"></p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  // A duplicated row (same icons, names and contribution numbers in both
+  // shots) scores around 0.3-0.55; a different row that merely shares the
+  // layout (buttons, dotted lines) scores 0.76 or more. The threshold sits
+  // between the two so generic rows are never taken for a match.
+  var STRONG_SCORE = 0.66;
+  // Columns used for matching: rank+icon and name/contribution on both
+  // sides. Background margins and the scrollbar are excluded.
+  var ZONES = [
+    { x0: 0.12, x1: 0.27, w: 1.4 },
+    { x0: 0.27, x1: 0.50, w: 1.1 },
+    { x0: 0.50, x1: 0.63, w: 1.4 },
+    { x0: 0.63, x1: 0.86, w: 1.1 }
+  ];
+
+  // The values ③ starts from, and returns to with「自動判定に戻すわ」.
+  var ADJUST_DEFAULTS = { headerFrac: 0.243, footerFrac: 0.761, blend: 16, maskScrollbar: true };
+
+  var state = {
+    images: [],            // {id,name,url,img,w,h,feat,profile,aw,ah,thumb}
+    seams: [],             // per consecutive pair
+    seamOverrides: {},     // key -> {k,adj}
+    headerFrac: ADJUST_DEFAULTS.headerFrac,
+    footerFrac: ADJUST_DEFAULTS.footerFrac,
+    pitchFrac: 0.259,      // of image height
+    pitchAutoValue: null,
+    pitchManual: false,
+    blend: ADJUST_DEFAULTS.blend,   // px at output scale
+    maskScrollbar: ADJUST_DEFAULTS.maskScrollbar,
+    nextId: 1,
+    pairCache: {},
+    notice: "",
+    warnings: [],
+    orderConfident: true,
+    outputSize: ""
+  };
+
+  /* ---------- collapsible panels ---------- */
+
+  // ④ has no accordion: the combined result is always shown.
+  var PANELS = [
+    { toggle: "toggle1", body: "body1" },
+    { toggle: "toggle2", body: "body2" },
+    { toggle: "toggle3", body: "body3" }
+  ];
+
+  function setPanelOpen(index, open){
+    var p = PANELS[index];
+    var btn = $(p.toggle), body = $(p.body);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    body.hidden = !open;
+    btn.querySelector(".chev").textContent = open ? "△" : "▽";
+  }
+  function isPanelOpen(index){ return !$(PANELS[index].body).hidden; }
+
+  // ② and ③ are always shown, but until enough images are added their
+  // toggle is disabled and the body stays closed. panelRestoreOpen is the
+  // open/closed state to return to once a panel becomes usable: ① open,
+  // ② and ③ closed (they are normally left to the automatic judgement),
+  // then whatever the user last chose.
+  var panelAvail = [null, null, null];
+  var panelRestoreOpen = [true, false, false];
+
+  function syncPanelAvailability(index, available){
+    $(PANELS[index].toggle).disabled = !available;
+    if (panelAvail[index] === available) return;
+    panelAvail[index] = available;
+    setPanelOpen(index, available ? panelRestoreOpen[index] : false);
+  }
+
+  PANELS.forEach(function(p, index){
+    $(p.toggle).addEventListener("click", function(){
+      var open = !isPanelOpen(index);
+      panelRestoreOpen[index] = open;
+      setPanelOpen(index, open);
+    });
+  });
+
+  // Whether the user has moved ② / ③ away from the automatic values.
+  // The panel summaries say「自動判定済み」only while they have not, so
+  // the closed panels can be left alone with confidence.
+  function seamManual(){
+    return state.seams.some(function(s){ return s.k !== s.kAuto || s.adj !== 0; });
+  }
+  function adjustManual(){
+    return state.pitchManual ||
+      Math.abs(state.headerFrac - ADJUST_DEFAULTS.headerFrac) > 0.0005 ||
+      Math.abs(state.footerFrac - ADJUST_DEFAULTS.footerFrac) > 0.0005 ||
+      state.blend !== ADJUST_DEFAULTS.blend ||
+      state.maskScrollbar !== ADJUST_DEFAULTS.maskScrollbar;
+  }
+
+  function refreshSummaries(){
+    var n = state.images.length;
+    $("summary1").textContent = n ? n + "枚" : "";
+    var warnSeams = state.seams.filter(function(s){ return s.level === "warn"; }).length;
+    var s2 = $("summary2");
+    s2.textContent = n < 2 ? "2枚以上" :
+      (warnSeams ? "要確認 " + warnSeams + "件" :
+        (seamManual() ? "手動調整中" : "自動判定済み"));
+    s2.className = "panel-summary" + (warnSeams && n >= 2 ? " warn" : "");
+    $("summary3").textContent = n ? (adjustManual() ? "手動調整中" : "自動判定済み") : "未追加";
+    $("summary4").textContent = state.outputSize || "";
+    // Nothing to return to while the automatic values are still in place.
+    $("seamAutoBtn").disabled = n < 2 || !seamManual();
+    $("adjustAutoBtn").disabled = !n || !adjustManual();
+  }
+
+  /* ---------- image loading & analysis ---------- */
+
+  function loadImageFile(file){
+    return new Promise(function(resolve, reject){
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function(){
+        var rec = {
+          id: state.nextId++, name: file.name || "画像", url: url, img: img,
+          w: img.naturalWidth, h: img.naturalHeight, thumb: null
+        };
+        analyze(rec);
+        resolve(rec);
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("読み込めなかったわ: " + file.name)); };
+      img.src = url;
+    });
+  }
+
+  // Gradient-magnitude feature map on a copy normalized to a fixed width,
+  // so matching scores do not depend on the phone's resolution. The game
+  // background is fixed to the screen, so plain pixel differences mislead;
+  // strong edges of icons/text/buttons are what actually move with the scroll.
+  function analyze(rec){
+    var aw = 1024;
+    var ah = Math.max(2, Math.round(aw * rec.h / rec.w));
+    var c = document.createElement("canvas"); c.width = aw; c.height = ah;
+    var ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(rec.img, 0, 0, aw, ah);
+    var data = ctx.getImageData(0, 0, aw, ah).data;
+    var gray = new Float32Array(aw * ah);
+    for (var i = 0; i < aw * ah; i++){
+      var o = i * 4;
+      gray[i] = 0.299 * data[o] + 0.587 * data[o+1] + 0.114 * data[o+2];
+    }
+    var feat = new Float32Array(aw * ah);
+    for (var y = 0; y < ah; y++){
+      for (var x = 0; x < aw; x++){
+        var idx = y * aw + x;
+        var gx = x > 0 ? Math.abs(gray[idx] - gray[idx-1]) : 0;
+        var gy = y > 0 ? Math.abs(gray[idx] - gray[idx-aw]) : 0;
+        var v = gx + gy - 12;
+        feat[idx] = v > 0 ? v : 0;
+      }
+    }
+    rec.aw = aw; rec.ah = ah; rec.feat = feat;
+    // Row profile over the participant columns (excludes the scrollbar).
+    var profile = new Float32Array(ah);
+    for (var yy = 0; yy < ah; yy++){
+      var sum = 0, cnt = 0, base = yy * aw;
+      for (var z = 0; z < ZONES.length; z++){
+        var x0 = Math.floor(aw * ZONES[z].x0), x1 = Math.floor(aw * ZONES[z].x1);
+        for (var xx = x0; xx < x1; xx++){ sum += feat[base + xx] * ZONES[z].w; cnt += ZONES[z].w; }
+      }
+      profile[yy] = cnt ? sum / cnt : 0;
+    }
+    rec.profile = profile;
+    rec.thumb = detectScrollbar(rec);
+  }
+
+  // The scrollbar thumb on the right edge moves down as the list is
+  // scrolled, so its position gives the absolute order of the shots even
+  // when consecutive shots share no row. Searched at natural resolution
+  // because the thumb is only a few pixels wide.
+  function detectScrollbar(rec){
+    var x0 = Math.floor(rec.w * 0.855), x1 = Math.ceil(rec.w * 0.905);
+    var y0 = Math.floor(rec.h * 0.16), y1 = Math.ceil(rec.h * 0.86);
+    var sw = x1 - x0, sh = y1 - y0;
+    if (sw < 3 || sh < 20) return null;
+    var c = document.createElement("canvas"); c.width = sw; c.height = sh;
+    var ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(rec.img, x0, y0, sw, sh, 0, 0, sw, sh);
+    var data = ctx.getImageData(0, 0, sw, sh).data;
+    var best = null;
+    for (var x = 0; x < sw; x++){
+      var run = 0, bestRun = 0, bestEnd = 0;
+      for (var y = 0; y < sh; y++){
+        var o = (y * sw + x) * 4;
+        var gray = (data[o] + data[o+1] + data[o+2]) / 3;
+        if (gray > 115){ run++; if (run > bestRun){ bestRun = run; bestEnd = y; } }
+        else run = 0;
+      }
+      if (bestRun > rec.h * 0.08 && bestRun < rec.h * 0.55){
+        var cand = {
+          top: (y0 + bestEnd - bestRun + 1) / rec.h,
+          bottom: (y0 + bestEnd) / rec.h,
+          x: (x0 + x) / rec.w,
+          len: bestRun
+        };
+        if (!best || cand.len > best.len + 2 ||
+            (Math.abs(cand.len - best.len) <= 2 && Math.abs(cand.x - 0.88) < Math.abs(best.x - 0.88))){
+          best = cand;
+        }
+      }
+    }
+    return best;
+  }
+
+  function corr(a, b, aOff, bOff, n){
+    var ma = 0, mb = 0, i;
+    for (i = 0; i < n; i++){ ma += a[aOff+i]; mb += b[bOff+i]; }
+    ma /= n; mb /= n;
+    var num = 0, da = 0, db = 0;
+    for (i = 0; i < n; i++){
+      var xa = a[aOff+i] - ma, xb = b[bOff+i] - mb;
+      num += xa * xb; da += xa * xa; db += xb * xb;
+    }
+    if (da <= 0 || db <= 0) return 0;
+    return num / Math.sqrt(da * db);
+  }
+
+  // Row pitch (one pair of participants) from profile autocorrelation.
+  function detectPitchFrac(){
+    var best = null;
+    state.images.forEach(function(rec){
+      var top = Math.floor(rec.ah * state.headerFrac);
+      var bot = Math.floor(rec.ah * state.footerFrac);
+      var len = bot - top;
+      if (len < 60) return;
+      var pMin = Math.floor(rec.ah * 0.17), pMax = Math.floor(rec.ah * 0.34);
+      for (var p = pMin; p <= pMax; p++){
+        var n = len - p;
+        if (n < 30) continue;
+        var c = corr(rec.profile, rec.profile, top, top + p, n);
+        if (!best || c > best.c) best = { c: c, frac: p / rec.ah };
+      }
+    });
+    return best ? best.frac : null;
+  }
+
+  function updatePitch(){
+    if (!state.images.length) return;
+    var auto = detectPitchFrac();
+    if (auto) state.pitchAutoValue = auto;
+    if (state.pitchAutoValue && !state.pitchManual) state.pitchFrac = state.pitchAutoValue;
+  }
+
+  // Phase lag between two screenshots: how far the row grid shifted on screen.
+  // lag > 0 means the next shot's rows sit lower (scrolled less than a full row).
+  function detectLag(prev, next){
+    var ah = Math.min(prev.ah, next.ah);
+    var top = Math.floor(ah * (state.headerFrac + 0.02));
+    var bot = Math.floor(ah * (state.footerFrac - 0.04));
+    var maxLag = Math.floor(ah * 0.14);
+    var best = { c: -2, lag: 0 };
+    var scores = {};
+    for (var lag = -maxLag; lag <= maxLag; lag++){
+      var y0 = Math.max(top, top - lag), y1 = Math.min(bot, bot - lag);
+      var n = y1 - y0;
+      if (n < 40) continue;
+      var c = corr(prev.profile, next.profile, y0, y0 + lag, n);
+      scores[lag] = c;
+      if (c > best.c) best = { c: c, lag: lag };
+    }
+    var l = best.lag, refined = l;
+    if (scores[l-1] !== undefined && scores[l+1] !== undefined){
+      var d = scores[l-1] - 2 * scores[l] + scores[l+1];
+      if (d !== 0) refined = l + 0.5 * (scores[l-1] - scores[l+1]) / d;
+    }
+    var H0 = state.images[0].h;
+    return refined / ah * H0;
+  }
+
+  // Overlap match score for a candidate scroll amount (lower = same rows).
+  // Compares gradient edges in the icon / name / contribution columns only.
+  function overlapScore(prev, next, dyOut){
+    var H0 = state.images[0].h;
+    var s = prev.ah / H0;
+    var dy = Math.round(dyOut * s);
+    var top = Math.floor(prev.ah * state.headerFrac);
+    var bot = Math.floor(prev.ah * state.footerFrac);
+    var rows = (bot - top) - dy;
+    if (rows < 12) return null;
+    if (top + dy < 0 || top + rows > next.ah || top + dy + rows > prev.ah) return null;
+    var mad = 0, mag = 0;
+    for (var z = 0; z < ZONES.length; z++){
+      var x0 = Math.floor(prev.aw * ZONES[z].x0), x1 = Math.floor(prev.aw * ZONES[z].x1);
+      for (var y = 0; y < rows; y += 2){
+        var baseP = (top + dy + y) * prev.aw;
+        var baseN = (top + y) * next.aw;
+        for (var x = x0; x < x1; x += 3){
+          var a = prev.feat[baseP + x], b = next.feat[baseN + x];
+          mad += ZONES[z].w * Math.abs(a - b);
+          mag += ZONES[z].w * (a + b) / 2;
+        }
+      }
+    }
+    if (!mag) return null;
+    return mad / mag;
+  }
+
+  // Best (lowest) score near a candidate scroll amount, so the duplicated
+  // rows coincide exactly and the icons stay evenly spaced.
+  function refineDy(prev, next, dyCandidate){
+    var H0 = state.images[0].h;
+    var range = Math.round(H0 * 0.05);
+    var step = Math.max(1, Math.round(H0 / prev.ah)); // ~1 analysis px
+    var best = null;
+    for (var dy = dyCandidate - range; dy <= dyCandidate + range; dy += step){
+      var sc = overlapScore(prev, next, dy);
+      if (sc === null) continue;
+      if (!best || sc < best.score) best = { dy: dy, score: sc };
+    }
+    return best;
+  }
+
+  // Analyse one ordered pair: for each possible number of rows advanced,
+  // the scroll amount and, where rows would overlap, how well they match.
+  function analyzePair(prev, next){
+    var key = prev.id + ">" + next.id + "|" + state.images[0].h + "|" +
+      state.pitchFrac.toFixed(4) + "|" + state.headerFrac.toFixed(3) + "|" + state.footerFrac.toFixed(3);
+    if (state.pairCache[key]) return state.pairCache[key];
+    var H0 = state.images[0].h;
+    var pitch = state.pitchFrac * H0;
+    var bandH = (state.footerFrac - state.headerFrac) * H0;
+    var lag = detectLag(prev, next);
+    var candidates = [];
+    for (var k = 0; k <= 3; k++){
+      var dy = k * pitch - lag;
+      var overlap = bandH - dy;
+      var cand = { k: k, dy: dy, overlap: overlap, score: null, refinedDy: null };
+      if (overlap > 0.35 * pitch && dy > -0.1 * H0){
+        var r = refineDy(prev, next, dy);
+        if (r){ cand.score = r.score; cand.refinedDy = r.dy; }
+      }
+      candidates.push(cand);
+    }
+    var strong = null;
+    candidates.forEach(function(cand){
+      if (cand.score !== null && cand.score < STRONG_SCORE){
+        var others = candidates.filter(function(o){ return o !== cand && o.score !== null; });
+        var marginOk = others.every(function(o){ return cand.score < o.score - 0.12; });
+        if (marginOk && (!strong || cand.score < strong.score)) strong = cand;
+      }
+    });
+    var result = { lag: lag, candidates: candidates, strong: strong };
+    state.pairCache[key] = result;
+    return result;
+  }
+
+  /* ---------- ordering ---------- */
+
+  // Put the shots in scroll order. The scrollbar thumb gives the absolute
+  // position; strong row matches must agree with it. Without a thumb,
+  // fall back to the match graph and report that the order is uncertain
+  // when the graph does not fully determine it.
+  function autoOrder(){
+    var n = state.images.length;
+    if (n < 2){ state.orderConfident = true; return { changed: false }; }
+    updatePitch();
+    var before = state.images.map(function(r){ return r.id; }).join(",");
+    var edges = [];
+    for (var i = 0; i < n; i++){
+      for (var j = 0; j < n; j++){
+        if (i === j) continue;
+        var pair = analyzePair(state.images[i], state.images[j]);
+        if (pair.strong && pair.strong.k >= 1) edges.push([i, j]);
+      }
+    }
+    var allThumb = state.images.every(function(r){ return !!r.thumb; });
+    var ordered = null, confident = false;
+    if (allThumb){
+      var idx = state.images.map(function(_, i){ return i; });
+      idx.sort(function(a, b){
+        var d = state.images[a].thumb.top - state.images[b].thumb.top;
+        return Math.abs(d) < 0.004 ? a - b : d;
+      });
+      var pos = {};
+      idx.forEach(function(v, p){ pos[v] = p; });
+      var consistent = edges.every(function(e){ return pos[e[0]] < pos[e[1]]; });
+      if (consistent){
+        ordered = idx.map(function(i){ return state.images[i]; });
+        confident = true;
+      }
+    }
+    if (!ordered){
+      // Topological order from match edges, input order as tie-break.
+      var indeg = state.images.map(function(){ return 0; });
+      edges.forEach(function(e){ indeg[e[1]]++; });
+      var remaining = state.images.map(function(_, i){ return i; });
+      var result = [];
+      while (remaining.length){
+        var pick = -1;
+        for (var t = 0; t < remaining.length; t++){
+          if (indeg[remaining[t]] === 0){ pick = remaining[t]; break; }
+        }
+        if (pick < 0) break; // cycle
+        result.push(pick);
+        remaining.splice(remaining.indexOf(pick), 1);
+        edges.forEach(function(e){ if (e[0] === pick) indeg[e[1]]--; });
+      }
+      if (result.length === n){
+        ordered = result.map(function(i){ return state.images[i]; });
+        // Confident only if matches chain every shot to the next.
+        confident = edges.length >= n - 1;
+      } else {
+        ordered = state.images.slice();
+        confident = false;
+      }
+    }
+    state.images = ordered;
+    state.orderConfident = confident;
+    var after = state.images.map(function(r){ return r.id; }).join(",");
+    return { changed: before !== after, confident: confident };
+  }
+
+  /* ---------- seams ---------- */
+
+  function computeSeams(){
+    state.seams = [];
+    if (state.images.length < 2) return;
+    var H0 = state.images[0].h;
+    var pitch = state.pitchFrac * H0;
+    var bandH = (state.footerFrac - state.headerFrac) * H0;
+
+    var pairs = [];
+    for (var i = 0; i < state.images.length - 1; i++){
+      pairs.push(analyzePair(state.images[i], state.images[i+1]));
+    }
+    // Calibrate scrollbar movement per scroll amount from seams whose
+    // overlap matched, so a seam with no shared row can still be judged.
+    var coeff = null;
+    pairs.forEach(function(pair, idx){
+      var a = state.images[idx], b = state.images[idx+1];
+      if (pair.strong && pair.strong.k >= 1 && a.thumb && b.thumb){
+        var dy = pair.strong.refinedDy !== null ? pair.strong.refinedDy : pair.strong.dy;
+        var dThumb = b.thumb.top - a.thumb.top;
+        if (dy > 0.2 * pitch && dThumb > 0.01){
+          var c = dThumb / (dy / H0);
+          if (!coeff) coeff = c;
+        }
+      }
+    });
+
+    pairs.forEach(function(pair, idx){
+      var prev = state.images[idx], next = state.images[idx+1];
+      var key = prev.id + ">" + next.id;
+      var k, status, level;
+      if (pair.strong){
+        k = pair.strong.k;
+        if (k === 0){ status = "同じ画面かもしれないわ"; level = "warn"; }
+        else { status = "重なった行が一致したわ"; level = "ok"; }
+      } else if (prev.thumb && next.thumb && coeff){
+        var predictedDy = (next.thumb.top - prev.thumb.top) / coeff * H0;
+        var predictedK = Math.round((predictedDy + pair.lag) / pitch);
+        if (predictedK >= 1 && predictedK <= 3 &&
+            Math.abs(predictedDy - (predictedK * pitch - pair.lag)) < 0.35 * pitch){
+          k = predictedK;
+          if (k === 1){
+            status = "1行進んだはずだけれど、重なりが一致しないわ";
+            level = "warn";
+          } else {
+            status = "スクロールバーの移動から" + k + "行と判定したわ";
+            level = "ok";
+          }
+        }
+      }
+      if (k === undefined){
+        // No shared row could be confirmed. Default to the smallest advance
+        // whose rows just meet, but flag it instead of assuming silently.
+        k = 1;
+        while (k < 3 && bandH - (k * pitch - pair.lag) > 0.35 * pitch) k++;
+        if (prev.thumb && next.thumb && next.thumb.top < prev.thumb.top - 0.004){
+          status = "順序が逆かもしれないわ・要確認";
+        } else {
+          status = "重なりがないわ・要確認";
+        }
+        level = "warn";
+      }
+      var ov = state.seamOverrides[key];
+      var chosenK = ov ? ov.k : k;
+      var cand = pair.candidates[chosenK];
+      var refined = null;
+      if (cand && cand.refinedDy !== null && cand.score !== null && cand.score < 0.9){
+        refined = { k: chosenK, dy: cand.refinedDy };
+      }
+      state.seams.push({
+        key: key, lag: pair.lag, kAuto: k, status: status, level: level,
+        score: pair.strong ? pair.strong.score : null,
+        k: chosenK, adj: ov ? ov.adj : 0, refined: refined
+      });
+    });
+  }
+
+  function seamDy(seam){
+    var H0 = state.images[0].h;
+    if (seam.refined && seam.refined.k === seam.k) return seam.refined.dy + seam.adj;
+    return seam.k * state.pitchFrac * H0 - seam.lag + seam.adj;
+  }
+
+  /* ---------- rendering ---------- */
+
+  function render(){
+    var canvas = $("preview");
+    var n = state.images.length;
+    $("remakeBtn").disabled = $("dlPng").disabled = $("dlJpeg").disabled = $("copyBtn").disabled = $("resetBtn").disabled = n === 0;
+    $("previewEmpty").style.display = n === 0 ? "" : "none";
+    canvas.style.display = n === 0 ? "none" : "block";
+    if (n === 0){
+      $("previewMeta").textContent = "";
+      state.outputSize = "";
+      state.warnings = [];
+      refreshSummaries(); showMessage();
+      return;
+    }
+
+    var W = state.images[0].w;
+    var scaledH = state.images.map(function(r){ return r.h * W / r.w; });
+    var dys = state.seams.map(function(s){ return Math.max(0, seamDy(s)); });
+    var offsets = [0];
+    for (var i = 0; i < dys.length; i++) offsets.push(offsets[i] + dys[i]);
+
+    // Cut point in each following image; the previous segment ends exactly
+    // where the next begins, so the result has no gaps.
+    var seamSrc = [0];
+    for (var j = 1; j < n; j++){
+      var Tj = state.headerFrac * scaledH[j];
+      var Bj = state.footerFrac * scaledH[j];
+      var s = Bj - dys[j-1];
+      s = Math.max(Tj + 6, Math.min(Bj - 6, s));
+      seamSrc.push(s);
+    }
+
+    var segments = [];
+    for (var m = 0; m < n; m++){
+      var startSrc = m === 0 ? 0 : seamSrc[m];
+      var endSrc = m < n - 1 ? offsets[m+1] + seamSrc[m+1] - offsets[m] : scaledH[m];
+      endSrc = Math.max(startSrc + 1, Math.min(endSrc, scaledH[m]));
+      var blend = m === 0 ? 0 : Math.min(state.blend, Math.max(0, startSrc - state.headerFrac * scaledH[m]));
+      var drawStart = startSrc - blend;
+      var top = offsets[m] + drawStart;
+      if (m > 0){
+        // Never leave a gap (possible only with an extreme manual setting).
+        var prevBottom = segments[m-1].top + segments[m-1].height;
+        if (top > prevBottom) top = prevBottom - blend;
+      }
+      segments.push({
+        rec: state.images[m], drawStart: drawStart, endSrc: endSrc,
+        blend: blend, top: top, height: endSrc - drawStart,
+        scaledH: scaledH[m]
+      });
+    }
+    // Canvas height follows the actually drawn range: no black margin.
+    var totalH = Math.ceil(Math.max.apply(null, segments.map(function(sg){ return sg.top + sg.height; })));
+    totalH = Math.max(1, totalH);
+
+    canvas.width = W; canvas.height = totalH;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#101216";
+    ctx.fillRect(0, 0, W, totalH);
+
+    segments.forEach(function(sg){
+      var rec = sg.rec;
+      var segH = sg.height;
+      if (segH <= 0) return;
+      var srcScale = rec.h / sg.scaledH;
+      if (sg.blend > 0){
+        var off = document.createElement("canvas");
+        off.width = W; off.height = Math.ceil(segH);
+        var octx = off.getContext("2d");
+        octx.drawImage(rec.img, 0, sg.drawStart * srcScale, rec.w, segH * srcScale, 0, 0, W, segH);
+        // Fade in over the blend strip only; the rest stays fully opaque.
+        octx.globalCompositeOperation = "destination-in";
+        var grad = octx.createLinearGradient(0, 0, 0, segH);
+        grad.addColorStop(0, "rgba(0,0,0,0)");
+        grad.addColorStop(Math.min(1, sg.blend / segH), "rgba(0,0,0,1)");
+        grad.addColorStop(1, "rgba(0,0,0,1)");
+        octx.fillStyle = grad;
+        octx.fillRect(0, 0, W, segH);
+        ctx.drawImage(off, 0, sg.top);
+      } else {
+        ctx.drawImage(rec.img, 0, sg.drawStart * srcScale, rec.w, segH * srcScale,
+                      0, sg.top, W, segH);
+      }
+    });
+
+    if (state.maskScrollbar && n > 1){
+      var thumbXs = state.images.filter(function(r){ return r.thumb; })
+        .map(function(r){ return r.thumb.x; });
+      var centerX = thumbXs.length
+        ? thumbXs.reduce(function(a, b){ return a + b; }, 0) / thumbXs.length * W
+        : W * 0.88;
+      var half = Math.max(8, W * 0.0045);
+      maskStrip(ctx, centerX - half, centerX + half, totalH);
+      maskStrip(ctx, W * 0.003, W * 0.016, totalH);
+    }
+
+    var warnings = [];
+    if (!state.orderConfident && n > 1){
+      warnings.push("順序を自動では確定できなかったわ。①を開いて並びを確認してちょうだい。");
+    }
+    state.seams.forEach(function(s, idx){
+      if (seamDy(s) <= 4){
+        warnings.push("画像" + (idx+1) + "→" + (idx+2) + " のスクロール量がほぼ0よ。同じ画面が重なっていないか確認してちょうだい。");
+      } else if (s.level === "warn" && s.k === s.kAuto){
+        warnings.push("画像" + (idx+1) + "→" + (idx+2) + " は" + s.status + "。②を開いて確認してちょうだい。");
+      }
+    });
+    var aspects = state.images.map(function(r){ return r.w / r.h; });
+    if (aspects.some(function(a){ return Math.abs(a - aspects[0]) / aspects[0] > 0.02; })){
+      warnings.push("画像の縦横比がそろっていないわ。同じ端末・同じ向きのスクリーンショットが前提なのよ。");
+    }
+    state.warnings = warnings;
+    state.outputSize = W + " × " + totalH;
+    $("previewMeta").textContent = "出力サイズ " + W + " × " + totalH + " px（" + n + "枚を結合したわ）";
+    refreshSummaries();
+    showMessage();
+  }
+
+  // Paint over a narrow vertical strip by interpolating each row between
+  // the pixels on either side, so no stretched pattern shows.
+  function maskStrip(ctx, x0, x1, height){
+    x0 = Math.max(1, Math.round(x0));
+    x1 = Math.min(ctx.canvas.width - 2, Math.round(x1));
+    if (x1 <= x0) return;
+    var w = x1 - x0 + 2;
+    var img = ctx.getImageData(x0 - 1, 0, w, height);
+    var d = img.data;
+    for (var y = 0; y < height; y++){
+      var row = y * w * 4;
+      var lo = row, hi = row + (w - 1) * 4;
+      for (var x = 1; x < w - 1; x++){
+        var t = x / (w - 1), o = row + x * 4;
+        d[o]   = d[lo]   + (d[hi]   - d[lo])   * t;
+        d[o+1] = d[lo+1] + (d[hi+1] - d[lo+1]) * t;
+        d[o+2] = d[lo+2] + (d[hi+2] - d[lo+2]) * t;
+        d[o+3] = 255;
+      }
+    }
+    ctx.putImageData(img, x0 - 1, 0);
+  }
+
+  function showMessage(){
+    var el = $("msg");
+    var parts = [];
+    if (state.notice) parts.push(state.notice);
+    state.warnings.forEach(function(w){ parts.push(w); });
+    el.textContent = parts.join(" ")
+      .replace(/。(?=\s*\S)/g, "。\n")
+      .replace(/\n[ ]+/g, "\n");
+    el.className = state.warnings.length ? "warn" : (state.notice ? "ok" : "");
+  }
+  function setNotice(text){
+    state.notice = text || "";
+    showMessage();
+  }
+
+  /* ---------- UI: thumbnails ---------- */
+
+  function refreshThumbs(){
+    var ul = $("thumbs");
+    ul.innerHTML = "";
+    $("thumbsEmpty").style.display = state.images.length ? "none" : "";
+    $("autoSortBtn").disabled = state.images.length < 2;
+    state.images.forEach(function(rec, idx){
+      var li = document.createElement("li");
+      li.draggable = true;
+      li.dataset.idx = idx;
+
+      var img = document.createElement("img");
+      img.src = rec.url; img.alt = "";
+      li.appendChild(img);
+
+      var meta = document.createElement("div"); meta.className = "thumb-meta";
+      var name = document.createElement("div"); name.className = "thumb-name";
+      name.textContent = (idx + 1) + ". " + rec.name;
+      var sub = document.createElement("div"); sub.className = "thumb-sub";
+      sub.textContent = rec.w + " × " + rec.h;
+      meta.appendChild(name); meta.appendChild(sub);
+      li.appendChild(meta);
+
+      var up = mkBtn("↑", "上へ移動", idx === 0, function(){ move(idx, idx - 1); });
+      var down = mkBtn("↓", "下へ移動", idx === state.images.length - 1, function(){ move(idx, idx + 1); });
+      var del = mkBtn("✕", "削除", false, function(){ removeAt(idx); });
+      del.classList.add("danger");
+      li.appendChild(up); li.appendChild(down); li.appendChild(del);
+
+      li.addEventListener("dragstart", function(e){
+        li.classList.add("dragging");
+        e.dataTransfer.setData("text/plain", String(idx));
+        e.dataTransfer.effectAllowed = "move";
+      });
+      li.addEventListener("dragend", function(){ li.classList.remove("dragging"); });
+      li.addEventListener("dragover", function(e){ e.preventDefault(); e.dataTransfer.dropEffect = "move"; });
+      li.addEventListener("drop", function(e){
+        e.preventDefault();
+        var from = parseInt(e.dataTransfer.getData("text/plain"), 10);
+        if (!isNaN(from) && from !== idx) move(from, idx);
+      });
+
+      ul.appendChild(li);
+    });
+    refreshSummaries();
+  }
+
+  function mkBtn(label, aria, disabled, fn){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "icon-btn"; b.textContent = label;
+    b.setAttribute("aria-label", aria); b.disabled = !!disabled;
+    b.addEventListener("click", fn);
+    return b;
+  }
+
+  function move(from, to){
+    if (to < 0 || to >= state.images.length) return;
+    var rec = state.images.splice(from, 1)[0];
+    state.images.splice(to, 0, rec);
+    state.orderConfident = true; // the user's own order stands
+    refreshAll();
+  }
+
+  function removeAt(idx){
+    var rec = state.images.splice(idx, 1)[0];
+    URL.revokeObjectURL(rec.url);
+    refreshAll();
+  }
+
+  /* ---------- UI: seams & adjustments ---------- */
+
+  function refreshSeams(){
+    syncPanelAvailability(1, state.images.length >= 2);
+    var wrap = $("seams");
+    wrap.innerHTML = "";
+    state.seams.forEach(function(seam, idx){
+      var box = document.createElement("div"); box.className = "seam";
+      var head = document.createElement("div"); head.className = "seam-head";
+      var title = document.createElement("span"); title.className = "seam-title";
+      title.textContent = "画像" + (idx + 1) + " → 画像" + (idx + 2);
+      var status = document.createElement("span");
+      status.className = "seam-status" + (seam.level === "ok" ? " ok" : seam.level === "warn" ? " warn" : "");
+      status.textContent = seam.status + "／スクロール量 " + Math.round(seamDy(seam)) + "px";
+      head.appendChild(title); head.appendChild(status);
+      box.appendChild(head);
+
+      var row1 = document.createElement("div"); row1.className = "rowctl";
+      var lab1 = document.createElement("label"); lab1.textContent = "進んだ行数";
+      row1.appendChild(lab1);
+      var seg = document.createElement("div"); seg.className = "seg";
+      [0, 1, 2, 3].forEach(function(k){
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = k + "行";
+        b.setAttribute("aria-pressed", seam.k === k ? "true" : "false");
+        b.addEventListener("click", function(){
+          state.seamOverrides[seam.key] = { k: k, adj: seam.adj };
+          computeSeams(); refreshSeams(); render();
+        });
+        seg.appendChild(b);
+      });
+      row1.appendChild(seg);
+      box.appendChild(row1);
+
+      var row2 = document.createElement("div"); row2.className = "rowctl";
+      var lab2 = document.createElement("label"); lab2.textContent = "微調整";
+      var range = document.createElement("input");
+      range.type = "range"; range.min = -60; range.max = 60; range.step = 1; range.value = seam.adj;
+      range.setAttribute("aria-label", "継ぎ目" + (idx + 1) + "の微調整");
+      var val = document.createElement("span"); val.className = "val";
+      val.textContent = (seam.adj > 0 ? "+" : "") + seam.adj + "px";
+      range.addEventListener("input", function(){
+        seam.adj = parseInt(range.value, 10);
+        val.textContent = (seam.adj > 0 ? "+" : "") + seam.adj + "px";
+        state.seamOverrides[seam.key] = { k: seam.k, adj: seam.adj };
+        status.textContent = seam.status + "／スクロール量 " + Math.round(seamDy(seam)) + "px";
+        render();
+      });
+      row2.appendChild(lab2); row2.appendChild(range); row2.appendChild(val);
+      box.appendChild(row2);
+      wrap.appendChild(box);
+    });
+    refreshSummaries();
+  }
+
+  function refreshAdjust(){
+    syncPanelAvailability(2, state.images.length > 0);
+    if (!state.images.length) return;
+    $("guideImg").src = state.images[0].url;
+    var hp = state.headerFrac * 100, fp = state.footerFrac * 100;
+    $("zoneTop").style.top = "0"; $("zoneTop").style.height = hp + "%";
+    $("zoneBottom").style.top = fp + "%"; $("zoneBottom").style.height = (100 - fp) + "%";
+    $("lineTop").style.top = hp + "%";
+    $("lineBottom").style.top = fp + "%";
+    $("headerRange").value = hp;
+    $("footerRange").value = fp;
+    $("pitchRange").value = state.pitchFrac * 100;
+    $("blendRange").value = state.blend;
+    var H0 = state.images[0].h;
+    $("headerVal").textContent = Math.round(state.headerFrac * H0) + "px";
+    $("footerVal").textContent = Math.round(state.footerFrac * H0) + "px";
+    $("pitchVal").textContent = Math.round(state.pitchFrac * H0) + "px";
+    $("blendVal").textContent = state.blend + "px";
+  }
+
+  function refreshAll(){
+    updatePitch();
+    computeSeams();
+    refreshThumbs();
+    refreshSeams();
+    refreshAdjust();
+    render();
+  }
+
+  /* ---------- events ---------- */
+
+  function addFiles(fileList){
+    var files = Array.prototype.filter.call(fileList, function(f){
+      return f.type && f.type.indexOf("image/") === 0;
+    });
+    if (!files.length){ setNotice("画像ファイルが見つからなかったわ。"); return; }
+    Promise.all(files.map(loadImageFile)).then(function(recs){
+      state.images = state.images.concat(recs);
+      var result = autoOrder();
+      // The point of adding images is the combined picture, so say that
+      // it is done (and from how many) rather than merely that they arrived.
+      if (state.images.length >= 2){
+        state.notice = state.images.length + "枚の画像から1枚に結合したわ。" +
+          (result.changed ? "順序は自動で並べ替えたのよ。" : "");
+      } else {
+        state.notice = "画像を1枚入れたわ。もう1枚入れれば結合できるのよ。";
+      }
+      refreshAll();
+      // After adding images, ① is the only accordion left open: images
+      // are often added one at a time, and having to reopen ① after each
+      // one is a nuisance. ② and ③ stay closed, left to the automatic
+      // judgement unless the user opens them. ④ is always open.
+      panelRestoreOpen = [true, false, false];
+      setPanelOpen(0, true);
+      setPanelOpen(1, false);
+      setPanelOpen(2, false);
+    }).catch(function(err){ setNotice(err.message); });
+  }
+
+  var drop = $("drop"), fileInput = $("fileInput");
+  drop.addEventListener("click", function(){ fileInput.click(); });
+  drop.addEventListener("keydown", function(e){
+    if (e.key === "Enter" || e.key === " "){ e.preventDefault(); fileInput.click(); }
+  });
+  fileInput.addEventListener("change", function(){
+    addFiles(fileInput.files);
+    fileInput.value = "";
+  });
+  ["dragenter", "dragover"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function(e){
+    if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  });
+  document.addEventListener("paste", function(e){
+    if (e.clipboardData && e.clipboardData.files.length) addFiles(e.clipboardData.files);
+  });
+  $("autoSortBtn").addEventListener("click", function(){
+    var result = autoOrder();
+    state.notice = result.changed ? "順序を自動で並べ替えたわ。" : "順序はそのままで問題なさそうね。";
+    refreshAll();
+  });
+
+  $("headerRange").addEventListener("input", function(){
+    state.headerFrac = parseFloat(this.value) / 100;
+    if (state.headerFrac > state.footerFrac - 0.1) state.headerFrac = state.footerFrac - 0.1;
+    computeSeams(); refreshSeams(); refreshAdjust(); render();
+  });
+  $("footerRange").addEventListener("input", function(){
+    state.footerFrac = parseFloat(this.value) / 100;
+    if (state.footerFrac < state.headerFrac + 0.1) state.footerFrac = state.headerFrac + 0.1;
+    computeSeams(); refreshSeams(); refreshAdjust(); render();
+  });
+  $("pitchRange").addEventListener("input", function(){
+    state.pitchFrac = parseFloat(this.value) / 100;
+    state.pitchManual = true;
+    refreshAdjust(); refreshSeams(); render();
+  });
+  $("pitchRange").addEventListener("change", function(){
+    computeSeams(); refreshSeams(); render();
+  });
+  $("pitchAuto").addEventListener("click", function(){
+    state.pitchManual = false;
+    refreshAll();
+  });
+  $("seamAutoBtn").addEventListener("click", function(){
+    state.seamOverrides = {};
+    computeSeams(); refreshSeams(); render();
+    setNotice("継ぎ目を自動判定に戻したわ。");
+  });
+  $("adjustAutoBtn").addEventListener("click", function(){
+    state.headerFrac = ADJUST_DEFAULTS.headerFrac;
+    state.footerFrac = ADJUST_DEFAULTS.footerFrac;
+    state.blend = ADJUST_DEFAULTS.blend;
+    state.maskScrollbar = ADJUST_DEFAULTS.maskScrollbar;
+    state.pitchManual = false;
+    $("maskOn").setAttribute("aria-pressed", "true");
+    $("maskOff").setAttribute("aria-pressed", "false");
+    refreshAll();
+    setNotice("切り取り位置を自動判定に戻したわ。");
+  });
+  $("blendRange").addEventListener("input", function(){
+    state.blend = parseInt(this.value, 10);
+    refreshAdjust(); render();
+  });
+  function setMask(on){
+    state.maskScrollbar = on;
+    $("maskOn").setAttribute("aria-pressed", on ? "true" : "false");
+    $("maskOff").setAttribute("aria-pressed", on ? "false" : "true");
+    render();
+  }
+  $("maskOn").addEventListener("click", function(){ setMask(true); });
+  $("maskOff").addEventListener("click", function(){ setMask(false); });
+
+  function stamp(){
+    var d = new Date(), p = function(n){ return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function download(type, ext, quality){
+    var canvas = $("preview");
+    canvas.toBlob(function(blob){
+      if (!blob){ setNotice("画像の生成に失敗したわ。"); return; }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "linkraid_" + stamp() + "." + ext;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+      setNotice(ext.toUpperCase() + "で保存したわ（" + Math.round(blob.size / 1024) + "KB）。ダウンロードフォルダを確認してちょうだい。");
+    }, type, quality);
+  }
+  // The preview already follows ② and ③ as they are adjusted; this
+  // rebuilds it on demand so there is no doubt the settings are in.
+  $("remakeBtn").addEventListener("click", function(){
+    computeSeams(); refreshSeams(); refreshAdjust(); render();
+    setNotice("結合結果を再作成したわ。今の設定が反映されているのよ。");
+  });
+  // Start over for another result screen, back to exactly the state a
+  // fresh page load would have: no images, automatic values, ① open,
+  // ② and ③ shown but not yet usable, ④ always open.
+  $("resetBtn").addEventListener("click", function(){
+    state.images.forEach(function(rec){ URL.revokeObjectURL(rec.url); });
+    state.images = [];
+    state.seams = [];
+    state.seamOverrides = {};
+    state.headerFrac = ADJUST_DEFAULTS.headerFrac;
+    state.footerFrac = ADJUST_DEFAULTS.footerFrac;
+    state.pitchFrac = 0.259;
+    state.pitchAutoValue = null;
+    state.pitchManual = false;
+    state.blend = ADJUST_DEFAULTS.blend;
+    state.maskScrollbar = ADJUST_DEFAULTS.maskScrollbar;
+    state.nextId = 1;
+    state.pairCache = {};
+    state.notice = "";
+    state.warnings = [];
+    state.orderConfident = true;
+    state.outputSize = "";
+    $("maskOn").setAttribute("aria-pressed", "true");
+    $("maskOff").setAttribute("aria-pressed", "false");
+    $("fileInput").value = "";
+    $("guideImg").removeAttribute("src");
+    var canvas = $("preview");
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    panelAvail = [null, null, null];
+    panelRestoreOpen = [true, false, false];
+    setPanelOpen(0, true);
+    refreshAll();
+    window.scrollTo(0, 0);
+  });
+  $("dlPng").addEventListener("click", function(){ download("image/png", "png"); });
+  $("dlJpeg").addEventListener("click", function(){ download("image/jpeg", "jpg", 0.92); });
+  $("copyBtn").addEventListener("click", function(){
+    if (!navigator.clipboard || typeof ClipboardItem === "undefined"){
+      setNotice("この環境ではコピーできないわ。PNGで保存して使ってちょうだい。");
+      return;
+    }
+    $("preview").toBlob(function(blob){
+      if (!blob){ setNotice("画像の生成に失敗したわ。"); return; }
+      navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(function(){
+        setNotice("画像をコピーしたわ。そのまま貼り付けられるのよ。");
+      }).catch(function(){
+        setNotice("コピーできなかったわ。PNGで保存して使ってちょうだい。");
+      });
+    }, "image/png");
+  });
+
+  refreshAll();
+})();
+</script>
+</body>
+</html>
