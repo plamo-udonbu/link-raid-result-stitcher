@@ -257,11 +257,13 @@
         </div>
         <div class="actions">
           <button class="btn" id="remakeBtn" type="button" disabled>再作成</button>
+          <button class="btn" id="shareBtn" type="button" disabled hidden>共有して保存・投稿</button>
           <button class="btn primary" id="dlPng" type="button" disabled>PNGで保存</button>
           <button class="btn" id="dlJpeg" type="button" disabled>JPEGで保存</button>
           <button class="btn" id="copyBtn" type="button" disabled>画像コピー</button>
           <button class="btn" id="resetBtn" type="button" disabled>別の結合</button>
         </div>
+        <p class="hint" id="shareHint" hidden>「共有して保存・投稿」を押すと、スマホの共有画面が出るわ。<br>そこから写真アプリへの保存や、Xへの投稿ができるのよ。</p>
         <p class="hint">保存した画像は、ブラウザのダウンロードとしてダウンロードフォルダに入るわ。<br>保存先を毎回聞く設定なら、その都度選べるのよ。<br>コピーはファイルにはならず、クリップボードに入るだけよ。</p>
         <p id="msg" role="status"></p>
       </div>
@@ -309,6 +311,31 @@
     orderConfident: true,
     outputSize: ""
   };
+
+  // File sharing (the phone share sheet) is only offered where the
+  // browser says it can share a PNG file; elsewhere the button and its
+  // hint stay hidden and the download buttons are the way to save.
+  var shareSupported = false;
+  try {
+    shareSupported = !!(navigator.share && navigator.canShare &&
+      navigator.canShare({ files: [new File([""], "linkraid.png", { type: "image/png" })] }));
+  } catch (e) { shareSupported = false; }
+  // The PNG is prepared ahead of the tap, because some browsers only
+  // open the share sheet while the tap is still being handled, and
+  // converting the canvas after the tap can miss that window.
+  var shareFile = null, shareVersion = 0, shareTimer = null;
+
+  function scheduleShareFile(){
+    if (!shareSupported || !state.images.length) return;
+    var version = shareVersion;
+    shareTimer = setTimeout(function(){
+      $("preview").toBlob(function(blob){
+        if (blob && version === shareVersion){
+          shareFile = new File([blob], "linkraid_" + stamp() + ".png", { type: "image/png" });
+        }
+      }, "image/png");
+    }, 600);
+  }
 
   /* ---------- collapsible panels ---------- */
 
@@ -776,7 +803,11 @@
   function render(){
     var canvas = $("preview");
     var n = state.images.length;
-    $("remakeBtn").disabled = $("dlPng").disabled = $("dlJpeg").disabled = $("copyBtn").disabled = $("resetBtn").disabled = n === 0;
+    // The picture is about to change, so any prepared share file is stale.
+    shareVersion++; shareFile = null;
+    if (shareTimer){ clearTimeout(shareTimer); shareTimer = null; }
+    scheduleShareFile();
+    $("remakeBtn").disabled = $("shareBtn").disabled = $("dlPng").disabled = $("dlJpeg").disabled = $("copyBtn").disabled = $("resetBtn").disabled = n === 0;
     $("previewEmpty").style.display = n === 0 ? "" : "none";
     canvas.style.display = n === 0 ? "none" : "block";
     if (n === 0){
@@ -1246,6 +1277,30 @@
     setPanelOpen(0, true);
     refreshAll();
     window.scrollTo(0, 0);
+  });
+  if (shareSupported){
+    $("shareBtn").hidden = false;
+    $("shareHint").hidden = false;
+  }
+  $("shareBtn").addEventListener("click", function(){
+    function doShare(file){
+      if (!navigator.canShare({ files: [file] })){
+        setNotice("この環境では共有できないわ。「PNGで保存」を使ってちょうだい。");
+        return;
+      }
+      navigator.share({ files: [file], title: "リンクレイド結果" }).then(function(){
+        setNotice("共有したわ。");
+      }).catch(function(err){
+        if (err && err.name === "AbortError") setNotice("共有をやめたわね。");
+        else setNotice("この環境では共有できなかったわ。「PNGで保存」を使ってちょうだい。");
+      });
+    }
+    if (shareFile){ doShare(shareFile); return; }
+    // Tapped before the prepared file was ready; convert now instead.
+    $("preview").toBlob(function(blob){
+      if (!blob){ setNotice("画像の生成に失敗したわ。"); return; }
+      doShare(new File([blob], "linkraid_" + stamp() + ".png", { type: "image/png" }));
+    }, "image/png");
   });
   $("dlPng").addEventListener("click", function(){ download("image/png", "png"); });
   $("dlJpeg").addEventListener("click", function(){ download("image/jpeg", "jpg", 0.92); });
