@@ -147,6 +147,37 @@
   .small-btn{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--line);
     background:var(--panel);color:var(--ink);font-size:.86rem;cursor:pointer;touch-action:manipulation}
   .small-btn:disabled{opacity:.4;cursor:default}
+  /* Touch operation: a long press on a control must not turn into text
+     selection or a callout menu (that also swallows the tap, so the
+     button seems not to react). Buttons stay text buttons; selection
+     is simply switched off on controls and headings, while the
+     explanatory text and messages remain selectable. */
+  button,[role="button"],.panel-header,h1,section.panel h2,
+  #thumbs li,.guide .zone span,.rowctl label,.ctl-head label{
+    -webkit-user-select:none;user-select:none;
+    -webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  button,[role="button"]{touch-action:manipulation}
+  /* Tap targets of at least 44px, so one tap lands reliably. */
+  .icon-btn{min-width:44px;min-height:44px}
+  .seg button{min-height:44px}
+  .small-btn{min-height:44px}
+  .btn{min-height:48px}
+  /* Immediate feedback while the finger is down, so it is clear the
+     tap registered even before the action finishes. */
+  button,#drop{transition:filter .08s,background-color .08s,transform .08s}
+  .panel-toggle:not(:disabled):active{background:var(--panel2);border-radius:10px}
+  #drop:active{background:var(--panel2)}
+  .btn:not(:disabled):active,.small-btn:not(:disabled):active,
+  .icon-btn:not(:disabled):active,.seg button:active{
+    filter:brightness(.92);transform:translateY(1px);
+  }
+  @media (prefers-reduced-motion: reduce){
+    button,#drop{transition:none}
+    .btn:not(:disabled):active,.small-btn:not(:disabled):active,
+    .icon-btn:not(:disabled):active,.seg button:active{transform:none}
+  }
 </style>
 </head>
 <body>
@@ -1165,6 +1196,18 @@
   });
   document.addEventListener("paste", function(e){
     if (e.clipboardData && e.clipboardData.files.length) addFiles(e.clipboardData.files);
+  });
+  // Some phone browsers still open a context menu or start a text
+  // selection on a long press despite the CSS above. Suppress both on
+  // controls only; the preview image keeps its long-press menu, which
+  // is a way to save the result.
+  ["contextmenu", "selectstart"].forEach(function(ev){
+    document.addEventListener(ev, function(e){
+      if (e.target && e.target.closest &&
+          e.target.closest("button, #drop, .panel-header, #thumbs li")){
+        e.preventDefault();
+      }
+    });
   });
   $("autoSortBtn").addEventListener("click", function(){
     var result = autoOrder();
