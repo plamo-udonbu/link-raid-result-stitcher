@@ -257,13 +257,13 @@
         </div>
         <div class="actions">
           <button class="btn" id="remakeBtn" type="button" disabled>再作成</button>
-          <button class="btn" id="shareBtn" type="button" disabled hidden>共有して保存・投稿</button>
+          <button class="btn" id="shareBtn" type="button" disabled>共有して保存・投稿</button>
           <button class="btn primary" id="dlPng" type="button" disabled>PNGで保存</button>
           <button class="btn" id="dlJpeg" type="button" disabled>JPEGで保存</button>
           <button class="btn" id="copyBtn" type="button" disabled>画像コピー</button>
           <button class="btn" id="resetBtn" type="button" disabled>別の結合</button>
         </div>
-        <p class="hint" id="shareHint" hidden>「共有して保存・投稿」を押すと、スマホの共有画面が出るわ。<br>そこから写真アプリへの保存や、Xへの投稿ができるのよ。</p>
+        <p class="hint" id="shareHint">「共有して保存・投稿」を押すと、スマホの共有画面が出るわ。<br>そこから写真アプリへの保存や、Xへの投稿ができるのよ。</p>
         <p class="hint">保存した画像は、ブラウザのダウンロードとしてダウンロードフォルダに入るわ。<br>保存先を毎回聞く設定なら、その都度選べるのよ。<br>コピーはファイルにはならず、クリップボードに入るだけよ。</p>
         <p id="msg" role="status"></p>
       </div>
@@ -312,9 +312,11 @@
     outputSize: ""
   };
 
-  // File sharing (the phone share sheet) is only offered where the
-  // browser says it can share a PNG file; elsewhere the button and its
-  // hint stay hidden and the download buttons are the way to save.
+  // The share button and its hint are always shown, so it is clear the
+  // feature exists even on a PC. Whether file sharing (the phone share
+  // sheet) actually works is checked when the button is tapped; where
+  // the browser cannot share a PNG file, a notice points to the
+  // download buttons instead.
   var shareSupported = false;
   try {
     shareSupported = !!(navigator.share && navigator.canShare &&
@@ -1278,21 +1280,31 @@
     refreshAll();
     window.scrollTo(0, 0);
   });
-  if (shareSupported){
-    $("shareBtn").hidden = false;
-    $("shareHint").hidden = false;
-  }
   $("shareBtn").addEventListener("click", function(){
+    var unsupported = "この環境では共有できないわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。";
+    if (!navigator.share || !navigator.canShare){
+      setNotice(unsupported);
+      return;
+    }
     function doShare(file){
-      if (!navigator.canShare({ files: [file] })){
-        setNotice("この環境では共有できないわ。「PNGで保存」を使ってちょうだい。");
+      var canShare = false;
+      try { canShare = navigator.canShare({ files: [file] }); } catch (e) { canShare = false; }
+      if (!canShare){
+        setNotice(unsupported);
         return;
       }
-      navigator.share({ files: [file], title: "リンクレイド結果" }).then(function(){
+      var result;
+      try {
+        result = navigator.share({ files: [file], title: "リンクレイド結果" });
+      } catch (e) {
+        setNotice(unsupported);
+        return;
+      }
+      Promise.resolve(result).then(function(){
         setNotice("共有したわ。");
       }).catch(function(err){
         if (err && err.name === "AbortError") setNotice("共有をやめたわね。");
-        else setNotice("この環境では共有できなかったわ。「PNGで保存」を使ってちょうだい。");
+        else setNotice("この環境では共有できなかったわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。");
       });
     }
     if (shareFile){ doShare(shareFile); return; }
