@@ -295,7 +295,7 @@
           <button class="btn" id="resetBtn" type="button" disabled>別の結合</button>
         </div>
         <p class="hint" id="shareHint">「共有して保存・投稿」を押すと、スマホの共有画面が出るわ。<br>そこから写真アプリへの保存や、Xへの投稿ができるのよ。</p>
-        <p class="hint">保存した画像は、ブラウザのダウンロードとしてダウンロードフォルダに入るわ。<br>保存先を毎回聞く設定なら、その都度選べるのよ。<br>コピーはファイルにはならず、クリップボードに入るだけよ。</p>
+        <p class="hint">「PNGで保存」「JPEGで保存」の保存先は、環境によって違うわ。<br>スマホでは写真アプリに入ることがあって、PCやChromeではダウンロードフォルダに入るのよ。<br>保存先を毎回聞く設定なら、その都度選べるわ。<br>コピーはファイルにはならず、クリップボードに入るだけよ。</p>
         <p id="msg" role="status"></p>
       </div>
     </section>
@@ -1281,7 +1281,7 @@
       a.click();
       a.remove();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
-      setNotice(ext.toUpperCase() + "で保存したわ（" + Math.round(blob.size / 1024) + "KB）。ダウンロードフォルダを確認してちょうだい。");
+      setNotice(ext.toUpperCase() + "で保存したわ（" + Math.round(blob.size / 1024) + "KB）。写真アプリかダウンロードフォルダを確認してちょうだい。");
     }, type, quality);
   }
   // The preview already follows ② and ③ as they are adjusted; this
