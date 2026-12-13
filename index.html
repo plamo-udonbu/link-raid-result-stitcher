@@ -312,7 +312,7 @@
 
     <section class="panel" id="ocrPanel">
       <h2><div class="panel-header">
-        <span class="step">5</span><span class="panel-title">ユーザ名抽出</span>
+        <span class="step">5</span><span class="panel-title">ユーザ名抽出（実験的）</span>
         <span class="panel-summary" id="summary5"></span>
       </div></h2>
       <div class="panel-body">
@@ -1436,10 +1436,18 @@
   // band is cropped as the name. All thresholds are ratios of the
   // text height, so they follow the resolution. The header / pitch
   // geometry remains only as a fallback when no gold band is found.
-  // The name columns move with the screenshot's aspect ratio, so their
-  // x ranges are interpolated between a portrait and a landscape shot,
-  // then refined against the bright icon / name / pill segments that
-  // are actually in the picture.
+  // The name columns cannot be derived from the aspect ratio: as the
+  // game's resolution setting widens the picture, the two participant
+  // columns move inward and shrink relative to the width, so an
+  // aspect-based guess eventually crops into the icon on the left and
+  // the skull pill on the right (and the icon in the detection strip
+  // merges the text bands, so no name row is found at all). Instead
+  // the column layout is detected from the picture itself: the icon
+  // circles and the repeated white「貢献度／編成確認」text form four
+  // wide segments in the column projection of white pixels, in two
+  // identical pairs. Their separation is the layout unit every other
+  // offset is measured in, so margins and scale follow automatically.
+  // Each crop is then tightened to the white pixels of that one name.
   // OCR itself is Tesseract.js (Japanese + English), loaded from a CDN
   // only when「抽出」is first tapped; the image never leaves the device.
   // The recognition data is bundled under assets/ next to this page:
@@ -1505,9 +1513,10 @@
   $("rankOn").addEventListener("click", function(){ setRankPrefix(true); });
   $("rankOff").addEventListener("click", function(){ setRankPrefix(false); });
 
-  // Expected name columns for the screenshot's aspect ratio. Landscape
-  // shots (PC window, tablet, phone) all share the wide layout, so the
-  // interpolation finishes by aspect 1.3 instead of drifting with it.
+  // Rough name columns from the aspect ratio, used only when the
+  // layout landmarks below cannot be found in the picture. This guess
+  // is wrong for wide pictures (see above), so it is a last resort
+  // before the geometry fallback, never the primary path.
   function nameColumns(){
     var aspect = state.images[0].w / state.images[0].h;
     var t = Math.max(0, Math.min(1, (aspect - 0.9) / 0.4));
@@ -1518,14 +1527,98 @@
     ];
   }
 
+  // Detect the two participant columns from repeated landmarks. In
+  // the column projection of white pixels (darkest channel bright, so
+  // gold digits and the coloured background drop out), the icon
+  // circles and the「貢献度／編成確認」text — the same white shapes in
+  // every pair row — stand out as four wide segments: icon, label,
+  // icon, label, the two pairs offset by the same amount. That offset
+  // (the label separation) is the layout unit: measured on a
+  // 1600px-wide and a 2404px-wide result, the name starts at the
+  // label segment, the skull pill starts 0.44 units after it, the
+  // text height is about 0.034 units and the row pitch 0.325 units,
+  // whatever the margins around the columns are. Returns
+  // { unit, nameXs } or null when no such quadruple is present.
+  function detectNameLayout(data, W, H){
+    var y0 = Math.floor(H * 0.08), y1 = Math.ceil(H * 0.95);
+    var col = new Int32Array(W), x, y;
+    for (y = y0; y < y1; y++){
+      var base = y * W * 4;
+      for (x = 0; x < W; x++){
+        var o = base + x * 4;
+        if (Math.min(data[o], data[o+1], data[o+2]) > 150) col[x]++;
+      }
+    }
+    // Reference height from a near-maximum column, not the maximum:
+    // a leftover scrollbar is a few columns tall enough to dwarf the
+    // icon columns and would push the threshold above the labels.
+    var sorted = Array.prototype.slice.call(col)
+      .sort(function(a, b){ return b - a; });
+    var refCol = sorted[Math.max(10, Math.floor(W * 0.006))];
+    if (refCol < H * 0.05) return null;
+    var thr = refCol * 0.26;
+    var joinGap = Math.max(6, H * 0.006);
+    var segs = [], segStart = -1, lastLit = -1;
+    for (x = 0; x <= W; x++){
+      var lit = x < W && col[x] > thr;
+      if (lit){
+        if (segStart < 0) segStart = x;
+        lastLit = x;
+      } else if (segStart >= 0 && x - lastLit > joinGap){
+        segs.push([segStart, lastLit]);
+        segStart = -1;
+      }
+    }
+    if (segStart >= 0) segs.push([segStart, lastLit]);
+    segs = segs.filter(function(seg){
+      return seg[1] - seg[0] >= Math.max(14, W * 0.018);
+    });
+    if (segs.length < 4 || segs.length > 40) return null;
+    var best = null;
+    for (var i = 0; i < segs.length; i++)
+    for (var j = i + 1; j < segs.length; j++)
+    for (var k = j + 1; k < segs.length; k++)
+    for (var l = k + 1; l < segs.length; l++){
+      var a = segs[i], b = segs[j], c = segs[k], d = segs[l];
+      var dIcon = c[0] - a[0], dLabel = d[0] - b[0];
+      var unit = (dIcon + dLabel) / 2;
+      if (unit < W * 0.22 || unit > W * 0.58) continue;
+      if (Math.abs(dIcon - dLabel) > unit * 0.03) continue;
+      var off1 = b[0] - a[0], off2 = d[0] - c[0];
+      if (off1 < unit * 0.13 || off1 > unit * 0.23) continue;
+      if (off2 < unit * 0.13 || off2 > unit * 0.23) continue;
+      if (Math.abs(off1 - off2) > unit * 0.03) continue;
+      var iw1 = a[1] - a[0], iw2 = c[1] - c[0];
+      var lw1 = b[1] - b[0], lw2 = d[1] - d[0];
+      if (iw1 < unit * 0.085 || iw1 > unit * 0.19) continue;
+      if (iw2 < unit * 0.085 || iw2 > unit * 0.19) continue;
+      if (lw1 < unit * 0.07 || lw1 > unit * 0.16) continue;
+      if (lw2 < unit * 0.07 || lw2 > unit * 0.16) continue;
+      var score = (Math.abs(dIcon - dLabel) + Math.abs(off1 - off2) +
+                   Math.abs(iw1 - iw2) + Math.abs(lw1 - lw2)) / unit;
+      if (!best || score < best.score){
+        best = { score: score, unit: dLabel, nameXs: [b[0], d[0]] };
+      }
+    }
+    // Real layouts score under 0.13 in testing (both sample results,
+    // scaled and margin-padded variants); anything far above that is
+    // some other arrangement of bright shapes, not the columns.
+    if (!best || best.score > 0.25) return null;
+    return best;
+  }
+
   // Find the name rows in the combined picture. In the name columns the
   // bright text forms horizontal bands: (label,) name, contribution,
   // buttons, repeating per pair row. The contribution band is the one
   // whose row is full of gold pixels (the digits); the name is the
   // white band directly above it, at a gap of about two text heights.
   // The gold「いいね一括」in the footer is rejected by that gap, and
-  // the buttons by their much smaller gold count. Returns one crop
-  // cell per participant, or null when the landmarks are not found.
+  // the buttons by their much smaller gold count. The detection strip
+  // sits inside the name column, clear of the icon and the skull pill,
+  // whose bright pixels would merge the bands into one tall block.
+  // Returns one crop cell per participant, tightened horizontally to
+  // that name's own white pixels, or null when the landmarks are not
+  // found.
   function detectNameCells(cols){
     var canvas = $("preview");
     var W = canvas.width, H = canvas.height;
@@ -1537,13 +1630,26 @@
     } catch (e) { return null; }
     function lumAt(o){ return 0.299 * data[o] + 0.587 * data[o+1] + 0.114 * data[o+2]; }
 
-    // Bright / gold pixel counts per row, over a strip inside each name
-    // column (capped in width so the skull pill at the column's right
-    // edge cannot add its gold outline to the name band).
-    var strips = cols.map(function(c){
-      return [Math.floor((c[0] + 0.02) * W),
-              Math.ceil(Math.min(c[1] - 0.02, c[0] + 0.17) * W)];
-    });
+    var layout = detectNameLayout(data, W, H);
+    var unit, colsPx, strips, nameXs;
+    if (layout){
+      unit = layout.unit;
+      nameXs = layout.nameXs;
+      colsPx = nameXs.map(function(nx){
+        return [nx - unit * 0.015, nx + unit * 0.435];
+      });
+      strips = nameXs.map(function(nx){
+        return [Math.floor(nx + unit * 0.02), Math.ceil(nx + unit * 0.38)];
+      });
+    } else {
+      unit = W * 0.44;
+      colsPx = cols.map(function(c){ return [c[0] * W, c[1] * W]; });
+      nameXs = colsPx.map(function(c){ return c[0] + W * 0.01; });
+      strips = cols.map(function(c){
+        return [Math.floor((c[0] + 0.02) * W),
+                Math.ceil(Math.min(c[1] - 0.02, c[0] + 0.17) * W)];
+      });
+    }
     var bright = new Int32Array(H), gold = new Int32Array(H);
     for (var y = 0; y < H; y++){
       var base = y * W * 4, b = 0, g = 0;
@@ -1559,7 +1665,9 @@
 
     // Text bands: runs of rows with bright pixels, thin rules (the
     // dotted line under each name) and tall merged areas excluded.
-    var thr = Math.max(5, Math.round(W * 0.004));
+    // Heights are in layout units, so they follow the column scale
+    // rather than the picture width.
+    var thr = Math.max(4, Math.round(unit * 0.009));
     var bands = [], start = -1;
     for (var yy = 0; yy <= H; yy++){
       var on = yy < H && bright[yy] > thr;
@@ -1569,12 +1677,12 @@
     var merged = [];
     bands.forEach(function(band){
       var last = merged[merged.length - 1];
-      if (last && band[0] - last[1] <= Math.max(2, W * 0.002)) last[1] = band[1];
+      if (last && band[0] - last[1] <= Math.max(2, unit * 0.004)) last[1] = band[1];
       else merged.push([band[0], band[1]]);
     });
     bands = merged.filter(function(band){
       var h = band[1] - band[0] + 1;
-      return h >= W * 0.004 && h <= W * 0.055;
+      return h >= unit * 0.015 && h <= unit * 0.07;
     });
     function goldRatio(band){
       var m = 0;
@@ -1615,73 +1723,69 @@
       if (irregular) return null;
     }
 
-    // Refine each column's x range against the picture: over the name
-    // bands, bright columns form icon / name / pill segments separated
-    // by gaps. The name segment starts near the expected column start;
-    // a wide segment further right is the pill and caps the crop.
-    var search = [[0.08, 0.50], [0.52, 0.97]];
-    var refined = cols.map(function(col, ci){
-      var x0 = Math.floor(search[ci][0] * W), x1 = Math.ceil(search[ci][1] * W);
-      var colCount = new Int32Array(x1 - x0);
-      nameBands.forEach(function(band){
-        for (var ry = band[0]; ry <= band[1]; ry++){
-          var rowBase = ry * W * 4;
-          for (var rx = x0; rx < x1; rx++){
-            if (lumAt(rowBase + rx * 4) > 150) colCount[rx - x0]++;
+    // Tighten each crop to the name's own white pixels (the same
+    // darkest-channel test the OCR threshold uses), so neither the
+    // icon nor the skull pill nor a bright patch of background can
+    // enter the crop, and a short name is not read in a wide empty
+    // field. Segments are joined across the gaps inside a name
+    // (spaces, kaomoji) but not across a wide empty stretch.
+    function tightX(band, ci){
+      var x0 = Math.max(0, Math.ceil(colsPx[ci][0]));
+      var x1 = Math.min(W - 1, Math.floor(colsPx[ci][1]));
+      var colCount = new Int32Array(x1 - x0 + 1);
+      for (var ry = band[0]; ry <= band[1]; ry++){
+        var rowBase = ry * W * 4;
+        for (var rx = x0; rx <= x1; rx++){
+          var o = rowBase + rx * 4;
+          if (Math.min(data[o], data[o+1], data[o+2]) > 140){
+            colCount[rx - x0]++;
           }
         }
-      });
+      }
       var segs = [], segStart = -1;
       for (var cx = 0; cx <= colCount.length; cx++){
         var lit = cx < colCount.length && colCount[cx] > 0;
         if (lit && segStart < 0) segStart = cx;
         if (!lit && segStart >= 0){
-          segs.push([(segStart + x0) / W, (cx - 1 + x0) / W]);
+          segs.push([segStart + x0, cx - 1 + x0]);
           segStart = -1;
         }
       }
       var joined = [];
       segs.forEach(function(seg){
         var last = joined[joined.length - 1];
-        if (last && seg[0] - last[1] <= 0.012) last[1] = seg[1];
+        if (last && seg[0] - last[1] <= unit * 0.03) last[1] = seg[1];
         else joined.push([seg[0], seg[1]]);
       });
-      function pick(lo, hi){
-        var cand = joined.filter(function(seg){
-          return seg[0] >= lo && seg[0] <= hi && seg[1] - seg[0] >= 0.02;
-        });
-        if (!cand.length) return null;
-        cand.sort(function(a, b){
-          return Math.abs(a[0] - (col[0] + 0.01)) - Math.abs(b[0] - (col[0] + 0.01));
-        });
-        return cand[0];
-      }
-      var nameSeg = pick(col[0] - 0.025, col[0] + 0.05) ||
-                    pick(col[0] - 0.07, col[0] - 0.025);
-      var startFrac = col[0], endFrac = col[1];
-      if (nameSeg){
-        startFrac = Math.max(0, nameSeg[0] - 0.008);
-        var next = joined[joined.indexOf(nameSeg) + 1];
-        if (next && next[1] - next[0] >= 0.04 &&
-            next[0] - nameSeg[1] >= 0.03 && next[0] < endFrac){
-          endFrac = next[0] - 0.004;
+      var chosen = null;
+      for (var si = 0; si < joined.length; si++){
+        var seg = joined[si];
+        // A speck left of the name start (the dotted line's star) is
+        // not the name; the name itself starts at the label position.
+        if (seg[1] < nameXs[ci] + unit * 0.01) continue;
+        if (seg[0] > nameXs[ci] + unit * 0.06) break;
+        if (seg[1] - seg[0] < unit * 0.008) continue;
+        chosen = [seg[0], seg[1]];
+        for (var sj = si + 1; sj < joined.length; sj++){
+          if (joined[sj][0] - chosen[1] > unit * 0.06) break;
+          chosen[1] = joined[sj][1];
         }
+        break;
       }
-      if (endFrac - startFrac < 0.08) return col;
-      return [startFrac, endFrac];
-    });
+      if (!chosen || chosen[1] - chosen[0] < unit * 0.03) return colsPx[ci];
+      return [Math.max(colsPx[ci][0], chosen[0] - unit * 0.01),
+              Math.min(colsPx[ci][1], chosen[1] + unit * 0.01)];
+    }
 
     var cells = [];
     nameBands.forEach(function(band){
       var bh = band[1] - band[0] + 1;
       var cy = Math.max(0, band[0] - 0.4 * bh);
       var ch = Math.min(H - cy, bh * 1.8);
-      refined.forEach(function(col){
-        cells.push({
-          x: col[0] * W, y: cy,
-          w: (col[1] - col[0]) * W, h: ch
-        });
-      });
+      for (var ci = 0; ci < 2; ci++){
+        var xr = tightX(band, ci);
+        cells.push({ x: xr[0], y: cy, w: xr[1] - xr[0], h: ch });
+      }
     });
     return cells;
   }
@@ -1737,8 +1841,12 @@
   // height near 40px). Measured on the sample at full size and at
   // 3/4 size, that read better than enlarging further, so a smaller
   // screenshot is enlarged more and a larger one less.
-  // `alt` is the retry variant for a cell that read as empty: a
-  // lower threshold (thicker strokes) and one more step of upscale.
+  // `alt` is the second variant every cell is read with: a lower
+  // threshold (thicker strokes) at the same upscale. On both sample
+  // results a name that one threshold garbles completely (confidence
+  // near 0, e.g. ほむほむたん read as Latin letters) is read cleanly
+  // by the other, so the extract handler keeps whichever of the two
+  // readings Tesseract is more confident about.
   function makeNameCrop(cell, alt){
     var preview = $("preview");
     var x = Math.max(0, Math.round(cell.x));
@@ -1762,7 +1870,6 @@
     }
     tctx.putImageData(img, 0, 0);
     var scale = Math.max(2, Math.min(4, Math.round(72 / h)));
-    if (alt) scale = Math.min(5, scale + 1);
     var pad = 40;
     var c = document.createElement("canvas");
     c.width = w * scale + pad * 2;
@@ -2102,17 +2209,21 @@
         chain = chain.then(function(){
           ocrStage = "ユーザ名の読み取り";
           setOcrMsg("抽出しているわ…（" + (i + 1) + "/" + cells.length + "）");
-          return worker.recognize(makeNameCrop(cell)).then(function(result){
-            names[i] = cleanName(result.data.text);
-            if (names[i]) return;
-            // Empty read: one retry with thicker strokes, a bigger
-            // upscale and the block mode, then back to the base mode.
-            return worker.setParameters({ tessedit_pageseg_mode: "6" })
-              .then(function(){ return worker.recognize(makeNameCrop(cell, true)); })
-              .then(function(retry){
-                names[i] = cleanName(retry.data.text);
-                return worker.setParameters({ tessedit_pageseg_mode: basePsm });
-              });
+          // Read each name at both thresholds and keep the reading
+          // with the higher confidence (an empty reading counts as
+          // -1). This doubles the recognitions, but a garbled name
+          // is far more costly to fix by hand than the extra second.
+          return worker.recognize(makeNameCrop(cell)).then(function(first){
+            return worker.recognize(makeNameCrop(cell, true)).then(function(second){
+              function reading(result){
+                var name = cleanName(result.data.text);
+                var conf = typeof result.data.confidence === "number"
+                  ? result.data.confidence : 0;
+                return { name: name, conf: name ? conf : -1 };
+              }
+              var a = reading(first), b = reading(second);
+              names[i] = b.conf > a.conf ? b.name : a.name;
+            });
           });
         });
       });
