@@ -64,6 +64,7 @@
     background:var(--gold);color:#fff;font-size:.82rem;font-weight:700;flex:none}
   @media (prefers-color-scheme: dark){.step{color:#1b1e24}}
   .hint{color:var(--sub);font-size:.85rem;margin:6px 0 0;text-align:left}
+  .hint a{color:var(--gold-ink);font-weight:600;text-underline-offset:2px}
   /* drop zone */
   #drop{
     border:2px dashed var(--gold);border-radius:12px;background:var(--gold-soft);
@@ -141,9 +142,17 @@
   .btn.primary{background:var(--gold);border-color:var(--gold);color:#fff}
   @media (prefers-color-scheme: dark){.btn.primary{color:#1b1e24}}
   .btn:disabled{opacity:.4;cursor:default}
-  #msg{font-size:.88rem;margin:10px 0 0;min-height:1.2em;text-align:left;white-space:pre-line}
-  #msg.warn{color:var(--warn)}
-  #msg.ok{color:var(--ok)}
+  #msg,#ocrMsg{font-size:.88rem;margin:10px 0 0;min-height:1.2em;text-align:left;white-space:pre-line}
+  #msg.warn,#ocrMsg.warn{color:var(--warn)}
+  #msg.ok,#ocrMsg.ok{color:var(--ok)}
+  /* ⑤ extracted names: editable, because symbols and kaomoji in user
+     names are exactly what OCR misreads. */
+  #namesText{
+    width:100%;margin-top:12px;padding:10px 12px;border:1px solid var(--line);
+    border-radius:10px;background:var(--panel2);color:var(--ink);
+    font:inherit;font-size:1rem;line-height:1.7;resize:vertical;
+  }
+  #namesText::placeholder{color:var(--sub);font-size:.9rem}
   .small-btn{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--line);
     background:var(--panel);color:var(--ink);font-size:.86rem;cursor:pointer;touch-action:manipulation}
   .small-btn:disabled{opacity:.4;cursor:default}
@@ -183,7 +192,7 @@
 <body>
 <main>
   <h1>リンクレイドのリザルト画面を１枚に結合するわ</h1>
-  <p class="lead">スクロールして撮った複数枚のスクリーンショットを、参加者の行が等間隔に並ぶ1枚の画像に結合するわ。<br>順序は重なった行の照合とスクロールバーの位置から、自動で並べ替えるのよ。<br>①②③は▽ボタンで開いたときだけ操作できるわ。<br>処理はすべてこの端末の中で行うから、画像が送信されることはないわ。</p>
+  <p class="lead">スクロールして撮った複数枚のスクリーンショットを、参加者の行が等間隔に並ぶ1枚の画像に結合するわ。<br>順序は重なった行の照合とスクロールバーの位置から、自動で並べ替えるのよ。<br>①②③は▽ボタンで開いたときだけ操作できるわ。④と⑤は常時表示よ。<br>処理はすべてこの端末の中で行うから、画像が送信されることはないわ。</p>
 
   <div class="layout">
     <div>
@@ -275,6 +284,7 @@
       </section>
     </div>
 
+    <div>
     <section class="panel" id="previewPanel">
       <h2><div class="panel-header">
         <span class="step">4</span><span class="panel-title">結合結果よ</span>
@@ -299,6 +309,35 @@
         <p id="msg" role="status"></p>
       </div>
     </section>
+
+    <section class="panel" id="ocrPanel">
+      <h2><div class="panel-header">
+        <span class="step">5</span><span class="panel-title">ユーザ名抽出</span>
+        <span class="panel-summary" id="summary5"></span>
+      </div></h2>
+      <div class="panel-body">
+        <p class="hint" style="margin-top:0">④の結合結果から、順位ごとのユーザ名を読み取るわ。<br>読み取りはこの端末の中で行うけれど、初回は認識データ（約5MB）をダウンロードするから、少し時間がかかるのよ。<br>2回目からはブラウザにキャッシュされるわ。画像が送信されることはないわ。</p>
+        <p class="hint">Museのアプリ内では、OCRの部品が読み込めず失敗することがあるわ。<br>その場合は、<a href="https://plamo-udonbu.github.io/link-raid-result-stitcher/" target="_blank" rel="noopener">GitHub Pages版</a>をブラウザ（ChromeやFirefox）で開いて抽出するか、Museアプリのチャットに画像を送って読み取りを頼んでちょうだい。</p>
+        <div class="rowctl">
+          <label>「01位：」を付ける</label>
+          <div class="seg">
+            <button type="button" id="rankOn" aria-pressed="false">付ける</button>
+            <button type="button" id="rankOff" aria-pressed="true">付けない</button>
+          </div>
+        </div>
+        <textarea id="namesText" rows="10" aria-label="抽出したユーザ名"
+          placeholder="「抽出」を押すと、ここにユーザ名が入るわ。&#10;間違いは直してからコピーできるのよ。"></textarea>
+        <div class="actions">
+          <button class="btn primary" id="extractBtn" type="button" disabled>抽出</button>
+          <button class="btn" id="copyNamesBtn" type="button" disabled>コピー</button>
+          <button class="btn" id="saveNamesBtn" type="button" disabled>テキスト保存</button>
+          <button class="btn" id="shareNamesBtn" type="button" disabled>共有して投稿</button>
+        </div>
+        <p class="hint">顔文字や記号の多い名前は、誤認識しやすいわ。<br>コピー・保存・共有の前に、確認して直してちょうだい。</p>
+        <p id="ocrMsg" role="status"></p>
+      </div>
+    </section>
+    </div>
   </div>
 </main>
 
@@ -340,8 +379,10 @@
     notice: "",
     warnings: [],
     orderConfident: true,
-    outputSize: ""
+    outputSize: "",
+    rankPrefix: false      // ⑤: put「01位：」before each extracted name (off by default)
   };
+  var ocrBusy = false;
 
   // The share button and its hint are always shown, so it is clear the
   // feature exists even on a PC. Whether file sharing (the phone share
@@ -436,6 +477,9 @@
     s2.className = "panel-summary" + (warnSeams && n >= 2 ? " warn" : "");
     $("summary3").textContent = n ? (adjustManual() ? "手動調整中" : "自動判定済み") : "未追加";
     $("summary4").textContent = state.outputSize || "";
+    $("summary5").textContent = !n ? "未追加" :
+      ($("namesText").value.trim() ? "抽出済み" : "未抽出");
+    syncOcrButtons();
     // Nothing to return to while the automatic values are still in place.
     $("seamAutoBtn").disabled = n < 2 || !seamManual();
     $("adjustAutoBtn").disabled = !n || !adjustManual();
@@ -1053,12 +1097,14 @@
     var rec = state.images.splice(from, 1)[0];
     state.images.splice(to, 0, rec);
     state.orderConfident = true; // the user's own order stands
+    clearNames(); // the ranking may have changed
     refreshAll();
   }
 
   function removeAt(idx){
     var rec = state.images.splice(idx, 1)[0];
     URL.revokeObjectURL(rec.url);
+    clearNames();
     refreshAll();
   }
 
@@ -1155,6 +1201,7 @@
     if (!files.length){ setNotice("画像ファイルが見つからなかったわ。"); return; }
     Promise.all(files.map(loadImageFile)).then(function(recs){
       state.images = state.images.concat(recs);
+      clearNames(); // names from a previous result no longer apply
       var result = autoOrder();
       // The point of adding images is the combined picture, so say that
       // it is done (and from how many) rather than merely that they arrived.
@@ -1313,6 +1360,7 @@
     state.outputSize = "";
     $("maskOn").setAttribute("aria-pressed", "true");
     $("maskOff").setAttribute("aria-pressed", "false");
+    clearNames();
     $("fileInput").value = "";
     $("guideImg").removeAttribute("src");
     var canvas = $("preview");
@@ -1372,6 +1420,780 @@
         setNotice("コピーできなかったわ。PNGで保存して使ってちょうだい。");
       });
     }, "image/png");
+  });
+
+  /* ---------- ⑤ user-name extraction (OCR) ---------- */
+
+  // The names are read from the combined picture in ④, one crop per
+  // participant, so the rank order is known even where a name cannot be
+  // read. The crop rows are not taken from fixed pixel positions: the
+  // game's resolution setting moves the rows around, and the header /
+  // pitch estimates used for stitching can be off by a whole text line
+  // at some resolutions (which made the crops land on the contribution
+  // line instead of the name). Instead the contribution line is found
+  // in the picture itself — its digits are gold, while the name above
+  // it is white — and the white text band directly above each gold
+  // band is cropped as the name. All thresholds are ratios of the
+  // text height, so they follow the resolution. The header / pitch
+  // geometry remains only as a fallback when no gold band is found.
+  // The name columns move with the screenshot's aspect ratio, so their
+  // x ranges are interpolated between a portrait and a landscape shot,
+  // then refined against the bright icon / name / pill segments that
+  // are actually in the picture.
+  // OCR itself is Tesseract.js (Japanese + English), loaded from a CDN
+  // only when「抽出」is first tapped; the image never leaves the device.
+  // The recognition data is bundled under assets/ next to this page:
+  // fetching it inside the worker from a CDN left the progress at 0%
+  // for the whole download (Tesseract.js reports no download progress,
+  // and a failed language load never settles its promise, so the UI
+  // hung silently). The data is therefore fetched here first, with
+  // real progress, which also warms the HTTP cache for the worker.
+  // cacheMethod "none" keeps the worker away from IndexedDB, which
+  // can stall inside a sandboxed iframe. The bundled copy is tried
+  // first with a short timeout for its first response: where the
+  // assets are not deployed next to the page (the GitHub Pages copy
+  // does not carry the ~5MB of traineddata), a 404 — or no answer,
+  // or an HTML fallback page served with 200 — switches to the CDN
+  // copy at once instead of waiting out a long worker timeout.
+  // Where the bundled data is present (inside the Muse app) it is
+  // used as before. The CDN download shows the same real progress,
+  // and every attempt has a timeout so a failure surfaces with its
+  // reason and「抽出」can be retried.
+
+  function setOcrMsg(text, kind){
+    var el = $("ocrMsg");
+    el.textContent = text || "";
+    el.className = kind || "";
+  }
+
+  function syncOcrButtons(){
+    var hasText = !!$("namesText").value.trim();
+    $("extractBtn").disabled = ocrBusy || !state.images.length;
+    $("copyNamesBtn").disabled = ocrBusy || !hasText;
+    $("saveNamesBtn").disabled = ocrBusy || !hasText;
+    $("shareNamesBtn").disabled = ocrBusy || !hasText;
+  }
+
+  function clearNames(){
+    $("namesText").value = "";
+    setOcrMsg("");
+    syncOcrButtons();
+  }
+
+  $("namesText").addEventListener("input", function(){
+    syncOcrButtons();
+    refreshSummaries();
+  });
+
+  // The textarea is the source of truth for copy / save / share, so the
+  // toggle rewrites its lines in place and edits survive the switch.
+  function setRankPrefix(on){
+    if (state.rankPrefix === on) return;
+    state.rankPrefix = on;
+    $("rankOn").setAttribute("aria-pressed", on ? "true" : "false");
+    $("rankOff").setAttribute("aria-pressed", on ? "false" : "true");
+    var text = $("namesText").value;
+    if (!text) return;
+    $("namesText").value = text.split("\n").map(function(line, i){
+      var name = line.replace(/^\s*\d{1,3}位[:：]\s?/, "");
+      if (!on) return name;
+      var rank = (i + 1 < 10 ? "0" : "") + (i + 1);
+      return rank + "位：" + name;
+    }).join("\n");
+    syncOcrButtons();
+  }
+  $("rankOn").addEventListener("click", function(){ setRankPrefix(true); });
+  $("rankOff").addEventListener("click", function(){ setRankPrefix(false); });
+
+  // Expected name columns for the screenshot's aspect ratio. Landscape
+  // shots (PC window, tablet, phone) all share the wide layout, so the
+  // interpolation finishes by aspect 1.3 instead of drifting with it.
+  function nameColumns(){
+    var aspect = state.images[0].w / state.images[0].h;
+    var t = Math.max(0, Math.min(1, (aspect - 0.9) / 0.4));
+    var lerp = function(a, b){ return a + (b - a) * t; };
+    return [
+      [lerp(0.260, 0.195), lerp(0.490, 0.405)],
+      [lerp(0.620, 0.645), lerp(0.850, 0.855)]
+    ];
+  }
+
+  // Find the name rows in the combined picture. In the name columns the
+  // bright text forms horizontal bands: (label,) name, contribution,
+  // buttons, repeating per pair row. The contribution band is the one
+  // whose row is full of gold pixels (the digits); the name is the
+  // white band directly above it, at a gap of about two text heights.
+  // The gold「いいね一括」in the footer is rejected by that gap, and
+  // the buttons by their much smaller gold count. Returns one crop
+  // cell per participant, or null when the landmarks are not found.
+  function detectNameCells(cols){
+    var canvas = $("preview");
+    var W = canvas.width, H = canvas.height;
+    if (W < 200 || H < 200) return null;
+    var data;
+    try {
+      data = canvas.getContext("2d", { willReadFrequently: true })
+        .getImageData(0, 0, W, H).data;
+    } catch (e) { return null; }
+    function lumAt(o){ return 0.299 * data[o] + 0.587 * data[o+1] + 0.114 * data[o+2]; }
+
+    // Bright / gold pixel counts per row, over a strip inside each name
+    // column (capped in width so the skull pill at the column's right
+    // edge cannot add its gold outline to the name band).
+    var strips = cols.map(function(c){
+      return [Math.floor((c[0] + 0.02) * W),
+              Math.ceil(Math.min(c[1] - 0.02, c[0] + 0.17) * W)];
+    });
+    var bright = new Int32Array(H), gold = new Int32Array(H);
+    for (var y = 0; y < H; y++){
+      var base = y * W * 4, b = 0, g = 0;
+      for (var s = 0; s < strips.length; s++){
+        for (var x = strips[s][0]; x < strips[s][1]; x++){
+          var o = base + x * 4, lum = lumAt(o);
+          if (lum > 150) b++;
+          if (lum > 120 && data[o] - data[o+2] > 45) g++;
+        }
+      }
+      bright[y] = b; gold[y] = g;
+    }
+
+    // Text bands: runs of rows with bright pixels, thin rules (the
+    // dotted line under each name) and tall merged areas excluded.
+    var thr = Math.max(5, Math.round(W * 0.004));
+    var bands = [], start = -1;
+    for (var yy = 0; yy <= H; yy++){
+      var on = yy < H && bright[yy] > thr;
+      if (on && start < 0) start = yy;
+      if (!on && start >= 0){ bands.push([start, yy - 1]); start = -1; }
+    }
+    var merged = [];
+    bands.forEach(function(band){
+      var last = merged[merged.length - 1];
+      if (last && band[0] - last[1] <= Math.max(2, W * 0.002)) last[1] = band[1];
+      else merged.push([band[0], band[1]]);
+    });
+    bands = merged.filter(function(band){
+      var h = band[1] - band[0] + 1;
+      return h >= W * 0.004 && h <= W * 0.055;
+    });
+    function goldRatio(band){
+      var m = 0;
+      for (var i = band[0]; i <= band[1]; i++) if (gold[i] > m) m = gold[i];
+      return m / (band[1] - band[0] + 1);
+    }
+
+    var nameBands = [];
+    for (var i = 1; i < bands.length; i++){
+      var band = bands[i], prev = bands[i-1];
+      var h = band[1] - band[0] + 1, ph = prev[1] - prev[0] + 1;
+      var gap = band[0] - prev[1] - 1;
+      if (goldRatio(band) > 3.4 && goldRatio(prev) < 2 &&
+          gap >= 0.8 * h && gap <= 2.6 * h &&
+          ph >= 0.6 * h && ph <= 1.6 * h){
+        nameBands.push(prev);
+      }
+    }
+    if (!nameBands.length) return null;
+    if (nameBands.length > 5){
+      // More gold bands than pair rows: keep the five consecutive ones
+      // whose spacing is most regular (the real rows are evenly spaced).
+      var bestWin = null, bestScore = Infinity;
+      for (var w0 = 0; w0 + 5 <= nameBands.length; w0++){
+        var spacings = [];
+        for (var k = 1; k < 5; k++) spacings.push(nameBands[w0+k][0] - nameBands[w0+k-1][0]);
+        var mean = spacings.reduce(function(a, b){ return a + b; }, 0) / 4;
+        var score = spacings.reduce(function(a, b){ return a + Math.abs(b - mean); }, 0) / mean;
+        if (score < bestScore){ bestScore = score; bestWin = w0; }
+      }
+      nameBands = nameBands.slice(bestWin, bestWin + 5);
+    }
+    if (nameBands.length >= 3){
+      var gaps = [];
+      for (var j = 1; j < nameBands.length; j++) gaps.push(nameBands[j][0] - nameBands[j-1][0]);
+      var avg = gaps.reduce(function(a, b){ return a + b; }, 0) / gaps.length;
+      var irregular = gaps.some(function(gp){ return gp < avg * 0.6 || gp > avg * 1.5; });
+      if (irregular) return null;
+    }
+
+    // Refine each column's x range against the picture: over the name
+    // bands, bright columns form icon / name / pill segments separated
+    // by gaps. The name segment starts near the expected column start;
+    // a wide segment further right is the pill and caps the crop.
+    var search = [[0.08, 0.50], [0.52, 0.97]];
+    var refined = cols.map(function(col, ci){
+      var x0 = Math.floor(search[ci][0] * W), x1 = Math.ceil(search[ci][1] * W);
+      var colCount = new Int32Array(x1 - x0);
+      nameBands.forEach(function(band){
+        for (var ry = band[0]; ry <= band[1]; ry++){
+          var rowBase = ry * W * 4;
+          for (var rx = x0; rx < x1; rx++){
+            if (lumAt(rowBase + rx * 4) > 150) colCount[rx - x0]++;
+          }
+        }
+      });
+      var segs = [], segStart = -1;
+      for (var cx = 0; cx <= colCount.length; cx++){
+        var lit = cx < colCount.length && colCount[cx] > 0;
+        if (lit && segStart < 0) segStart = cx;
+        if (!lit && segStart >= 0){
+          segs.push([(segStart + x0) / W, (cx - 1 + x0) / W]);
+          segStart = -1;
+        }
+      }
+      var joined = [];
+      segs.forEach(function(seg){
+        var last = joined[joined.length - 1];
+        if (last && seg[0] - last[1] <= 0.012) last[1] = seg[1];
+        else joined.push([seg[0], seg[1]]);
+      });
+      function pick(lo, hi){
+        var cand = joined.filter(function(seg){
+          return seg[0] >= lo && seg[0] <= hi && seg[1] - seg[0] >= 0.02;
+        });
+        if (!cand.length) return null;
+        cand.sort(function(a, b){
+          return Math.abs(a[0] - (col[0] + 0.01)) - Math.abs(b[0] - (col[0] + 0.01));
+        });
+        return cand[0];
+      }
+      var nameSeg = pick(col[0] - 0.025, col[0] + 0.05) ||
+                    pick(col[0] - 0.07, col[0] - 0.025);
+      var startFrac = col[0], endFrac = col[1];
+      if (nameSeg){
+        startFrac = Math.max(0, nameSeg[0] - 0.008);
+        var next = joined[joined.indexOf(nameSeg) + 1];
+        if (next && next[1] - next[0] >= 0.04 &&
+            next[0] - nameSeg[1] >= 0.03 && next[0] < endFrac){
+          endFrac = next[0] - 0.004;
+        }
+      }
+      if (endFrac - startFrac < 0.08) return col;
+      return [startFrac, endFrac];
+    });
+
+    var cells = [];
+    nameBands.forEach(function(band){
+      var bh = band[1] - band[0] + 1;
+      var cy = Math.max(0, band[0] - 0.4 * bh);
+      var ch = Math.min(H - cy, bh * 1.8);
+      refined.forEach(function(col){
+        cells.push({
+          x: col[0] * W, y: cy,
+          w: (col[1] - col[0]) * W, h: ch
+        });
+      });
+    });
+    return cells;
+  }
+
+  // Fallback geometry from the stitching estimates, used only when the
+  // contribution landmarks cannot be found in the picture. The crop is
+  // tall enough to hold the name even if the estimate is a line off;
+  // cleanName drops the contribution / button lines that leak in.
+  function geometryNameCells(cols){
+    var canvas = $("preview");
+    var W = canvas.width, H = canvas.height;
+    var H0 = state.images[0].h;
+    var pitch = state.pitchFrac * H0;
+    var firstTop = state.headerFrac * H0;
+    var footerH = (1 - state.footerFrac) * H0;
+    var pairs = Math.round((H - footerH - firstTop) / pitch);
+    pairs = Math.max(1, Math.min(5, pairs));
+    var cells = [];
+    for (var i = 0; i < pairs; i++){
+      var top = firstTop + i * pitch;
+      for (var c = 0; c < 2; c++){
+        cells.push({
+          x: cols[c][0] * W,
+          y: top + 0.24 * pitch,
+          w: (cols[c][1] - cols[c][0]) * W,
+          h: 0.38 * pitch,
+          fallback: true
+        });
+      }
+    }
+    return cells;
+  }
+
+  function nameCells(){
+    var cols = nameColumns();
+    return detectNameCells(cols) || geometryNameCells(cols);
+  }
+
+  // White name text on a dark, busy background, turned into black text
+  // on white with a quiet zone around it. The order matters: the crop
+  // is thresholded at its native resolution first and only then
+  // upscaled. Upscaling first and thresholding after (the earlier
+  // version) let the interpolation spread each stroke until strokes
+  // merged, and most names came back blank or garbled on a real
+  // 1600px-wide result image. Thresholding first read all ten names
+  // on that same image (kaomoji aside).
+  // The threshold uses the darkest colour channel: the name text is
+  // white, so all three channels are bright, while the gold digits,
+  // the tan highlight of the own row and the coloured background
+  // pattern each have a dark channel and drop out. 140 keeps the
+  // anti-aliased stroke edges without admitting that background.
+  // The upscale aims at a crop height of about 72px (a character
+  // height near 40px). Measured on the sample at full size and at
+  // 3/4 size, that read better than enlarging further, so a smaller
+  // screenshot is enlarged more and a larger one less.
+  // `alt` is the retry variant for a cell that read as empty: a
+  // lower threshold (thicker strokes) and one more step of upscale.
+  function makeNameCrop(cell, alt){
+    var preview = $("preview");
+    var x = Math.max(0, Math.round(cell.x));
+    var y = Math.max(0, Math.round(cell.y));
+    var w = Math.max(1, Math.min(preview.width - x, Math.round(cell.w)));
+    var h = Math.max(1, Math.min(preview.height - y, Math.round(cell.h)));
+    var tmp = document.createElement("canvas");
+    tmp.width = w; tmp.height = h;
+    var tctx = tmp.getContext("2d", { willReadFrequently: true });
+    // Integer coordinates at 1:1, so the pixels are copied exactly
+    // and the threshold sees the screenshot as it is.
+    tctx.drawImage(preview, x, y, w, h, 0, 0, w, h);
+    var img = tctx.getImageData(0, 0, w, h);
+    var d = img.data;
+    var thr = alt ? 110 : 140;
+    for (var i = 0; i < d.length; i += 4){
+      var mn = Math.min(d[i], d[i+1], d[i+2]);
+      var v = mn > thr ? 0 : 255;
+      d[i] = d[i+1] = d[i+2] = v;
+      d[i+3] = 255;
+    }
+    tctx.putImageData(img, 0, 0);
+    var scale = Math.max(2, Math.min(4, Math.round(72 / h)));
+    if (alt) scale = Math.min(5, scale + 1);
+    var pad = 40;
+    var c = document.createElement("canvas");
+    c.width = w * scale + pad * 2;
+    c.height = h * scale + pad * 2;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(tmp, pad, pad, w * scale, h * scale);
+    return c;
+  }
+
+  function cleanName(text){
+    // One crop holds one name, on its first line. Lines that belong to
+    // the rest of the row (the label above, the contribution and the
+    // buttons below) are dropped in case the crop caught them, as is
+    // a contribution figure read on the same line as the name.
+    var lines = String(text || "").split("\n")
+      .map(function(s){
+        return s.trim()
+          .replace(/\s*貢献度.*$/, "")
+          .replace(/\s*(編成確認|フォロー).*$/, "");
+      })
+      .filter(function(s){
+        return s && s.indexOf("ラストアタック") < 0 &&
+          !/^[\d\s,.]+$/.test(s) &&
+          !/^\D*\d{1,3}([,.]\d{3})+\D*$/.test(s);
+      });
+    if (!lines.length) return "";
+    var name = lines[0].replace(/\s+/g, " ");
+    // OCR inserts spaces between Japanese characters; names rarely
+    // contain a space next to one, so drop those.
+    var cjk = "[\\u3000-\\u30ff\\u3400-\\u9fff\\uff00-\\uffef]";
+    name = name.replace(new RegExp("(" + cjk + ") ", "g"), "$1")
+               .replace(new RegExp(" (" + cjk + ")", "g"), "$1");
+    var junk = "[\\s・･.,、。:：;；|｜/\\\\_~^`'\"「」『』()（）\\[\\]【】<>＜＞]";
+    name = name.replace(new RegExp("^" + junk + "+"), "")
+               .replace(new RegExp(junk + "+$"), "");
+    return name.trim();
+  }
+
+  var tesseractPromise = null, ocrWorkerPromise = null, ocrProgressCb = null;
+  var ocrGeneration = 0;
+  var LANG_CODES = ["jpn", "eng"];
+
+  function loadTesseract(){
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (!tesseractPromise){
+      tesseractPromise = new Promise(function(resolve, reject){
+        var s = document.createElement("script");
+        var timer = setTimeout(function(){ reject(new Error("load timeout")); }, 30000);
+        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+        s.onload = function(){
+          clearTimeout(timer);
+          if (window.Tesseract) resolve(window.Tesseract);
+          else reject(new Error("no Tesseract"));
+        };
+        s.onerror = function(){ clearTimeout(timer); reject(new Error("load failed")); };
+        document.head.appendChild(s);
+      }).catch(function(err){ tesseractPromise = null; throw err; });
+    }
+    return tesseractPromise;
+  }
+
+  function localLangBase(){
+    return new URL("assets/", document.baseURI).href.replace(/\/$/, "");
+  }
+  function cdnLangUrl(code){
+    return "https://cdn.jsdelivr.net/npm/@tesseract.js-data/" + code +
+      "/4.0.0_best_int/" + code + ".traineddata.gz";
+  }
+
+  // Sizes of the 4.0.0_best_int files, used only to show progress
+  // when a response carries no content-length.
+  var LANG_EXPECTED_BYTES = { jpn: 2030256, eng: 2952873 };
+
+  // Fetch one traineddata file, reporting bytes as they arrive.
+  // headerTimeoutMs bounds the wait for the first response, so a
+  // missing bundled copy is given up on within seconds;
+  // stallTimeoutMs bounds a download that stops mid-way. The first
+  // bytes must be the gzip magic: a host that answers a missing
+  // asset with an HTML page and status 200 is treated as "not
+  // there" at once, not handed to the worker to choke on.
+  function fetchWithProgress(url, onBytes, opts){
+    opts = opts || {};
+    var controller = (typeof AbortController !== "undefined")
+      ? new AbortController() : null;
+    if (controller && opts.registerAbort){
+      opts.registerAbort(function(){
+        try { controller.abort(); } catch (e) { /* already done */ }
+      });
+    }
+    var headerTimer = null, stallTimer = null, timedOut = "";
+    function clearTimers(){
+      if (headerTimer) clearTimeout(headerTimer);
+      if (stallTimer) clearTimeout(stallTimer);
+      headerTimer = stallTimer = null;
+    }
+    function armStall(){
+      if (!opts.stallTimeoutMs) return;
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(function(){
+        timedOut = "stall";
+        if (controller) controller.abort();
+      }, opts.stallTimeoutMs);
+    }
+    if (opts.headerTimeoutMs){
+      headerTimer = setTimeout(function(){
+        timedOut = "header";
+        if (controller) controller.abort();
+      }, opts.headerTimeoutMs);
+    }
+    return fetch(url, controller ? { signal: controller.signal } : undefined)
+    .then(function(resp){
+      if (headerTimer){ clearTimeout(headerTimer); headerTimer = null; }
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      var total = parseInt(resp.headers.get("content-length") || "0", 10) || 0;
+      var head = [];
+      function checkHead(bytes){
+        for (var i = 0; i < bytes.length && head.length < 2; i++){
+          head.push(bytes[i]);
+        }
+        if (head.length >= 2 && (head[0] !== 0x1f || head[1] !== 0x8b)){
+          throw new Error("認識データではない応答");
+        }
+      }
+      if (!resp.body || !resp.body.getReader){
+        armStall();
+        return resp.arrayBuffer().then(function(buf){
+          clearTimers();
+          if (buf.byteLength < 2) throw new Error("認識データが空");
+          checkHead(new Uint8Array(buf.slice(0, 2)));
+          onBytes(buf.byteLength, total || buf.byteLength);
+        });
+      }
+      var reader = resp.body.getReader(), received = 0;
+      armStall();
+      function pump(){
+        return reader.read().then(function(r){
+          if (r.done){
+            clearTimers();
+            if (head.length < 2) throw new Error("認識データが空");
+            onBytes(received, total || received);
+            return;
+          }
+          checkHead(r.value);
+          received += r.value.byteLength;
+          armStall();
+          onBytes(received, total);
+          return pump();
+        });
+      }
+      return pump().catch(function(err){
+        clearTimers();
+        if (reader.cancel){
+          try { reader.cancel(); } catch (e) { /* already closed */ }
+        }
+        throw err;
+      });
+    }).catch(function(err){
+      clearTimers();
+      if (timedOut === "header") throw new Error("応答なし（タイムアウト）");
+      if (timedOut === "stall") throw new Error("ダウンロード停止（タイムアウト）");
+      throw err;
+    });
+  }
+
+  // Fetch both language files in the main thread before starting the
+  // worker, so the download shows real progress and a failure is
+  // visible here instead of hanging inside the worker. The first
+  // failure aborts the other download and stops progress reports,
+  // so a fallback attempt starts from a clean 0%.
+  function prefetchLangData(urlFor, opts){
+    opts = opts || {};
+    var loaded = {}, totals = {}, aborts = [], active = true;
+    LANG_CODES.forEach(function(code){
+      totals[code] = LANG_EXPECTED_BYTES[code] || 0;
+    });
+    function report(){
+      if (!active || !ocrProgressCb) return;
+      var l = 0, t = 0;
+      LANG_CODES.forEach(function(code){
+        l += loaded[code] || 0;
+        t += totals[code] || 0;
+      });
+      ocrProgressCb({
+        status: "downloading language traineddata",
+        progress: t ? Math.min(1, l / t) : 0,
+        source: opts.source || ""
+      });
+    }
+    report();
+    return Promise.all(LANG_CODES.map(function(code){
+      return fetchWithProgress(urlFor(code), function(received, total){
+        loaded[code] = received;
+        if (total) totals[code] = total;
+        report();
+      }, {
+        headerTimeoutMs: opts.headerTimeoutMs,
+        stallTimeoutMs: opts.stallTimeoutMs,
+        registerAbort: function(fn){ aborts.push(fn); }
+      });
+    })).then(function(){
+      active = false;
+    }, function(err){
+      active = false;
+      aborts.forEach(function(fn){ fn(); });
+      var detail = err && err.message ? err.message : String(err);
+      throw new Error((opts.sourceLabel || "認識データ") +
+        "を取得できなかった（" + detail + "）");
+    });
+  }
+
+  function createOcrWorker(langPath, timeoutMs){
+    var gen = ++ocrGeneration;
+    return loadTesseract().then(function(Tesseract){
+      return new Promise(function(resolve, reject){
+        var settled = false;
+        var timer = setTimeout(function(){
+          if (!settled){ settled = true; reject(new Error("OCR startup timeout")); }
+        }, timeoutMs);
+        function done(fn, val){
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          fn(val);
+        }
+        var options = {
+          cacheMethod: "none",
+          logger: function(m){
+            if (gen === ocrGeneration && ocrProgressCb) ocrProgressCb(m);
+          },
+          // A failed language load otherwise never settles the
+          // createWorker promise; surface it as a rejection instead.
+          errorHandler: function(err){
+            done(reject, err instanceof Error ? err : new Error(String(err)));
+          }
+        };
+        if (langPath) options.langPath = langPath;
+        Tesseract.createWorker(LANG_CODES, 1, options).then(function(worker){
+          // PSM 7 (a single text line) matches one name crop. The
+          // extract handler switches to PSM 6 for the taller
+          // fallback crops, which can hold more than one line.
+          worker.setParameters({
+            tessedit_pageseg_mode: "7",
+            preserve_interword_spaces: "1"
+          }).then(function(){ done(resolve, worker); },
+                  function(err){ done(reject, err); });
+        }, function(err){ done(reject, err); });
+      });
+    });
+  }
+
+  function getOcrWorker(){
+    if (!ocrWorkerPromise){
+      var localBase = localLangBase();
+      // Bundled data first, but only briefly: it sits next to the
+      // page where it exists at all, so its first response should
+      // come back within seconds. A 404, silence, or an HTML
+      // fallback page means this copy of the page has no bundled
+      // data (GitHub Pages), and the CDN copy is fetched instead —
+      // with the same progress display. Only a download that is
+      // actually progressing is allowed to take its time.
+      ocrWorkerPromise = prefetchLangData(function(code){
+        return localBase + "/" + code + ".traineddata.gz";
+      }, {
+        headerTimeoutMs: 5000,
+        stallTimeoutMs: 10000,
+        sourceLabel: "同梱の認識データ"
+      }).then(function(){
+        return createOcrWorker(localBase, 30000);
+      }).catch(function(){
+        // Bundled data unreachable from here: fall back to the CDN.
+        // createWorker with no langPath reads the same jsdelivr
+        // @tesseract.js-data URLs cdnLangUrl prefetched, so the
+        // worker is served from the warmed HTTP cache. A failure
+        // here rejects with its reason, ocrWorkerPromise is reset
+        // below, and「抽出」can simply be pressed again.
+        return prefetchLangData(cdnLangUrl, {
+          headerTimeoutMs: 15000,
+          stallTimeoutMs: 20000,
+          sourceLabel: "CDNの認識データ",
+          source: "CDN"
+        }).then(function(){
+          return createOcrWorker(null, 45000);
+        });
+      }).catch(function(err){ ocrWorkerPromise = null; throw err; });
+    }
+    return ocrWorkerPromise;
+  }
+
+  $("extractBtn").addEventListener("click", function(){
+    if (ocrBusy || !state.images.length) return;
+    ocrBusy = true;
+    $("extractBtn").textContent = "抽出中…";
+    syncOcrButtons();
+    setOcrMsg("抽出しているわ…");
+    // Name each startup stage instead of showing one percentage that
+    // resets to 0% at every stage; only the data download has a
+    // meaningful percentage.
+    var stageText = {
+      "downloading language traineddata": "認識データを読み込んでいるわ…",
+      "loading tesseract core": "OCRエンジンを読み込んでいるわ…",
+      "initializing tesseract": "OCRを初期化しているわ…",
+      "loading language traineddata": "認識データを読み込んでいるわ…",
+      "initializing api": "OCRを初期化しているわ…"
+    };
+    // Remember where it stopped, so a failure can say which stage and
+    // why instead of a bare「失敗したわ」. Inside the Muse app the OCR
+    // parts (worker / wasm / bundled data) may be blocked outright;
+    // the page cannot call Muse's own reading, so the message points
+    // to a browser or to sending the picture in chat instead.
+    var ocrStage = "OCRの準備";
+    ocrProgressCb = function(m){
+      var label = stageText[m.status];
+      if (!label) return;
+      ocrStage = label.replace(/しているわ…$/, "");
+      if (m.status === "downloading language traineddata"){
+        setOcrMsg(label + "（" + (m.source ? m.source + "から " : "") +
+          Math.round((m.progress || 0) * 100) + "%）\n" +
+          "初回は少し時間がかかるのよ。");
+      } else {
+        setOcrMsg(label);
+      }
+    };
+    var cells = nameCells();
+    var names = [];
+    getOcrWorker().then(function(worker){
+      // Detected crops hold exactly one line (PSM 7); the fallback
+      // geometry crops are taller and may catch the label or the
+      // contribution line too, so they keep PSM 6 and cleanName
+      // drops the extra lines.
+      var basePsm = cells.some(function(cell){ return cell.fallback; }) ? "6" : "7";
+      var chain = worker.setParameters({ tessedit_pageseg_mode: basePsm });
+      cells.forEach(function(cell, i){
+        chain = chain.then(function(){
+          ocrStage = "ユーザ名の読み取り";
+          setOcrMsg("抽出しているわ…（" + (i + 1) + "/" + cells.length + "）");
+          return worker.recognize(makeNameCrop(cell)).then(function(result){
+            names[i] = cleanName(result.data.text);
+            if (names[i]) return;
+            // Empty read: one retry with thicker strokes, a bigger
+            // upscale and the block mode, then back to the base mode.
+            return worker.setParameters({ tessedit_pageseg_mode: "6" })
+              .then(function(){ return worker.recognize(makeNameCrop(cell, true)); })
+              .then(function(retry){
+                names[i] = cleanName(retry.data.text);
+                return worker.setParameters({ tessedit_pageseg_mode: basePsm });
+              });
+          });
+        });
+      });
+      return chain;
+    }).then(function(){
+      $("namesText").value = names.map(function(name, i){
+        if (!state.rankPrefix) return name;
+        return (i + 1 < 10 ? "0" : "") + (i + 1) + "位：" + name;
+      }).join("\n");
+      var read = names.filter(function(n){ return n; }).length;
+      if (read){
+        setOcrMsg(read + "件抽出したわ。顔文字や記号は間違いやすいから、確認して直してちょうだい。", "ok");
+      } else {
+        setOcrMsg("抽出できなかったわ。結合結果が正しくできているか、③の切り取り位置を確認してちょうだい。", "warn");
+      }
+    }).catch(function(err){
+      var detail = err && err.message ? String(err.message) : String(err || "");
+      detail = detail.replace(/\s+/g, " ").slice(0, 120);
+      setOcrMsg("抽出に失敗したわ（" + ocrStage + "で止まったのよ" +
+        (detail ? "：" + detail : "") + "）。\n" +
+        "Museのアプリ内ではOCRの部品が読み込めないことがあるわ。その場合は、GitHub Pages版をブラウザ（ChromeやFirefox）で開いて抽出するか、Museアプリのチャットに画像を送って読み取りを頼んでちょうだい。\n" +
+        "通信環境も確認して、もう一度「抽出」を押してみてね。", "warn");
+    }).then(function(){
+      ocrBusy = false;
+      ocrProgressCb = null;
+      $("extractBtn").textContent = "抽出";
+      syncOcrButtons();
+      refreshSummaries();
+    });
+  });
+
+  $("copyNamesBtn").addEventListener("click", function(){
+    var text = $("namesText").value;
+    if (!text.trim()) return;
+    function fallback(){
+      $("namesText").focus();
+      $("namesText").select();
+      setOcrMsg("自動ではコピーできなかったわ。選択したから、手動でコピーしてちょうだい。", "warn");
+    }
+    if (!navigator.clipboard || !navigator.clipboard.writeText){ fallback(); return; }
+    navigator.clipboard.writeText(text).then(function(){
+      setOcrMsg("コピーしたわ。そのまま貼り付けられるのよ。", "ok");
+    }).catch(fallback);
+  });
+
+  $("saveNamesBtn").addEventListener("click", function(){
+    var text = $("namesText").value;
+    if (!text.trim()) return;
+    if (text.charAt(text.length - 1) !== "\n") text += "\n";
+    // A BOM keeps Japanese readable in Windows editors.
+    var blob = new Blob(["\ufeff" + text], { type: "text/plain;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "linkraid_names_" + stamp() + ".txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    setOcrMsg("テキストで保存したわ。ダウンロードフォルダを確認してちょうだい。", "ok");
+  });
+
+  $("shareNamesBtn").addEventListener("click", function(){
+    var text = $("namesText").value;
+    if (!text.trim()) return;
+    if (!navigator.share){
+      setOcrMsg("この環境では共有できないわ。スマホのChromeで開くか、「コピー」を使ってちょうだい。", "warn");
+      return;
+    }
+    var result;
+    try {
+      result = navigator.share({ text: text });
+    } catch (e) {
+      setOcrMsg("この環境では共有できないわ。「コピー」を使ってちょうだい。", "warn");
+      return;
+    }
+    Promise.resolve(result).then(function(){
+      setOcrMsg("共有したわ。", "ok");
+    }).catch(function(err){
+      if (err && err.name === "AbortError") setOcrMsg("共有をやめたわね。");
+      else setOcrMsg("この環境では共有できなかったわ。「コピー」を使ってちょうだい。", "warn");
+    });
   });
 
   refreshAll();
