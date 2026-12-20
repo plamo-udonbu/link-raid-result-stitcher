@@ -28,6 +28,8 @@
     padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
   }
   main{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+  .lang-switch{display:flex;justify-content:flex-end;margin-bottom:6px}
+  .lang-switch .seg button{min-height:36px}
   h1{font-size:1.25rem;margin:0 0 4px;letter-spacing:.02em}
   .lead{color:var(--sub);margin:0 0 18px;font-size:.92rem;text-align:left}
   .layout{display:grid;grid-template-columns:minmax(340px,460px) 1fr;gap:18px;align-items:start}
@@ -191,6 +193,10 @@
 </head>
 <body>
 <main>
+  <div class="lang-switch"><div class="seg" role="group" aria-label="Language / 言語">
+    <button type="button" id="langJa" aria-pressed="true">日本語</button>
+    <button type="button" id="langEn" aria-pressed="false">English</button>
+  </div></div>
   <h1>リンクレイドのリザルト画面を１枚に結合するわ</h1>
   <p class="lead">スクロールして撮った複数枚のスクリーンショットを、参加者の行が等間隔に並ぶ1枚の画像に結合するわ。<br>順序は重なった行の照合とスクロールバーの位置から、自動で並べ替えるのよ。<br>①②③は▽ボタンで開いたときだけ操作できるわ。④と⑤は常時表示よ。<br>処理はすべてこの端末の中で行うから、画像が送信されることはないわ。</p>
 
@@ -346,6 +352,210 @@
   "use strict";
   var $ = function(id){ return document.getElementById(id); };
 
+  /* ---------- i18n: Japanese (default voice) / English ----------
+     Language is chosen by ?lang=ja|en first, then navigator.language
+     (ja* -> Japanese, anything else -> English), and can be switched
+     with the buttons at the top. Static text is translated in place
+     from the dictionary below (the Japanese original is kept on each
+     node so switching back restores it exactly); dynamic messages go
+     through t(), whose key is the Japanese string, with {0},{1}...
+     placeholders. OCR keeps loading both jpn and eng data either way,
+     since user names mix both. */
+  var EN = {
+    "リンクレイド リザルト結合": "Link Raid Result Stitcher",
+    "リンクレイドのリザルト画面を１枚に結合するわ": "Stitch your Link Raid results into one picture!",
+    "スクロールして撮った複数枚のスクリーンショットを、参加者の行が等間隔に並ぶ1枚の画像に結合するわ。": "Drop in the screenshots you took while scrolling, and I'll stitch them into one picture with everyone's rows evenly spaced.",
+    "順序は重なった行の照合とスクロールバーの位置から、自動で並べ替えるのよ。": "The order is sorted automatically from the overlapping rows and the scrollbar position.",
+    "①②③は▽ボタンで開いたときだけ操作できるわ。④と⑤は常時表示よ。": "Steps 1-3 open with the ▽ button. Steps 4 and 5 are always shown.",
+    "処理はすべてこの端末の中で行うから、画像が送信されることはないわ。": "Everything happens on your device — your images are never uploaded.",
+    "画像を入れてちょうだい": "Add your screenshots",
+    "画像を選択してちょうだい": "Choose images",
+    "ここに画像をドロップ、タップでも選べるわ": "Drop your screenshots here, or tap to choose!",
+    "複数枚まとめて選べるわ。": "You can pick several at once.",
+    "貼り付け（Ctrl+V）にも対応しているのよ": "Pasting (Ctrl+V) works too.",
+    "まだ画像がないわね。": "No images yet.",
+    "リザルト画面を撮ったものを入れてちょうだい。": "Add the screenshots of your result screen.",
+    "ファイル名や選んだ順序は当てにならないから、追加したときに自動で並べ替えるわ。": "File names and selection order can't be trusted, so images are sorted automatically when added.",
+    "違う場合は↑↓ボタンやドラッグで入れ替えてちょうだい。": "If the order looks wrong, fix it with the ↑↓ buttons or by dragging.",
+    "自動判定に戻すわ": "Back to auto",
+    "重なった行とスクロールバーの位置で判定するのよ": "Judged from overlapping rows and the scrollbar position.",
+    "継ぎ目を見てちょうだい": "Check the seams",
+    "2枚以上": "2+ images",
+    "重なった行が一致するか、スクロールバーの移動量から、進んだ行数を判定するわ。": "How many rows each shot advanced is judged from matching rows and scrollbar movement.",
+    "「要確認」の継ぎ目は、順序と行数を見直してちょうだい。": "For seams marked \"Check\", please review the order and row count.",
+    "行数と微調整を、自動判定の値に戻すのよ": "Reset row counts and fine-tuning to the auto values.",
+    "切り取り位置を整えて": "Adjust the crop",
+    "未追加": "None yet",
+    "切り取り位置などを、最初の自動判定に戻すのよ": "Reset the crop and such to the first auto values.",
+    "1枚目のスクリーンショット": "First screenshot",
+    "ヘッダー（1枚目だけ残すわ）": "Header (kept from the first shot only)",
+    "フッター（最後の1枚だけ残すわ）": "Footer (kept from the last shot only)",
+    "ヘッダーの下端": "Header bottom edge",
+    "フッターの上端": "Footer top edge",
+    "行ピッチ（参加者2人分の行の高さ）": "Row pitch (height of two participant rows)",
+    "自動検出に戻すわ": "Back to auto-detect",
+    "継ぎ目のぼかし": "Seam blending",
+    "背景の切り替わりが目立つときは大きくしてちょうだい。": "Turn it up if the background change stands out.",
+    "アイコンに重なる場合は小さくするのよ。": "Turn it down if it overlaps the icons.",
+    "スクロールバーを消す": "Hide the scrollbar",
+    "消す": "Hide",
+    "残す": "Keep",
+    "右端のスクロールバーと左端の目印を、周囲の背景で塗りつぶすわ。": "Paints over the right scrollbar and the left marker with the surrounding background.",
+    "端末によって位置が違う場合は「残す」にしてちょうだい。": "If the position differs on your device, choose \"Keep\".",
+    "結合結果よ": "Your stitched result",
+    "画像を追加すれば、ここに結合結果が表示されるわ。": "Add images and the stitched result will show up here.",
+    "再作成": "Rebuild",
+    "共有して保存・投稿": "Share / save / post",
+    "PNGで保存": "Save as PNG",
+    "JPEGで保存": "Save as JPEG",
+    "画像コピー": "Copy image",
+    "別の結合": "Start another",
+    "「共有して保存・投稿」を押すと、スマホの共有画面が出るわ。": "Tap \"Share / save / post\" to open your phone's share sheet.",
+    "そこから写真アプリへの保存や、Xへの投稿ができるのよ。": "From there you can save to your photos or post to X.",
+    "保存した画像は、ブラウザのダウンロードとしてダウンロードフォルダに入るわ。": "Saved images go to your Downloads folder as a browser download.",
+    "保存先を毎回聞く設定なら、その都度選べるのよ。": "If your browser asks where to save, you can choose each time.",
+    "コピーはファイルにはならず、クリップボードに入るだけよ。": "Copying doesn't make a file — it just goes to your clipboard.",
+    "ユーザ名抽出（実験的）": "Extract user names (experimental)",
+    "④の結合結果から、順位ごとのユーザ名を読み取るわ。": "Reads the user names by rank from the stitched result in step 4.",
+    "読み取りはこの端末の中で行うけれど、初回は認識データ（約5MB）をダウンロードするから、少し時間がかかるのよ。": "Reading happens on your device, but the first time it downloads the recognition data (about 5MB), so it takes a little while.",
+    "2回目からはブラウザにキャッシュされるわ。画像が送信されることはないわ。": "From the second time it's cached in your browser. Your image is never uploaded.",
+    "Museのアプリ内では、OCRの部品が読み込めず失敗することがあるわ。": "Inside the Muse app, the OCR parts may fail to load.",
+    "その場合は、": "In that case, open the ",
+    "GitHub Pages版": "GitHub Pages version",
+    "をブラウザ（ChromeやFirefox）で開いて抽出するか、Museアプリのチャットに画像を送って読み取りを頼んでちょうだい。": " in a browser (Chrome or Firefox) to extract, or send the image in the Muse app chat and ask for it to be read.",
+    "「01位：」を付ける": "Add \"01: \" rank numbers",
+    "付ける": "Add",
+    "付けない": "Don't add",
+    "抽出したユーザ名": "Extracted user names",
+    "「抽出」を押すと、ここにユーザ名が入るわ。\n間違いは直してからコピーできるのよ。": "Tap \"Extract\" and the user names will appear here.\nFix any mistakes before copying.",
+    "抽出": "Extract",
+    "コピー": "Copy",
+    "テキスト保存": "Save as text",
+    "共有して投稿": "Share / post",
+    "顔文字や記号の多い名前は、誤認識しやすいわ。": "Names with lots of kaomoji or symbols are easy to misread.",
+    "コピー・保存・共有の前に、確認して直してちょうだい。": "Please check and fix them before copying, saving, or sharing.",
+    "{0}枚": "{0} images",
+    "要確認 {0}件": "Check: {0}",
+    "手動調整中": "Manually adjusted",
+    "自動判定済み": "Auto-detected",
+    "抽出済み": "Extracted",
+    "未抽出": "Not extracted",
+    "画像": "Image",
+    "読み込めなかったわ: {0}": "Couldn't load: {0}",
+    "同じ画面かもしれないわ": "Might be the same screen",
+    "重なった行が一致したわ": "Overlapping rows matched",
+    "1行進んだはずだけれど、重なりが一致しないわ": "Should be 1 row further, but the overlap doesn't match",
+    "スクロールバーの移動から{0}行と判定したわ": "Judged {0} rows from scrollbar movement",
+    "順序が逆かもしれないわ・要確認": "Order might be reversed — please check",
+    "重なりがないわ・要確認": "No overlap — please check",
+    "順序を自動では確定できなかったわ。①を開いて並びを確認してちょうだい。": "Couldn't determine the order automatically. Open step 1 and check the order, please.",
+    "画像{0}→{1} のスクロール量がほぼ0よ。同じ画面が重なっていないか確認してちょうだい。": "Images {0}→{1} barely scrolled at all. Check they aren't the same screen twice.",
+    "画像{0}→{1} は{2}。②を開いて確認してちょうだい。": "Images {0}→{1}: {2}. Open step 2 and check, please.",
+    "画像の縦横比がそろっていないわ。同じ端末・同じ向きのスクリーンショットが前提なのよ。": "The images have different aspect ratios. This assumes screenshots from the same device in the same orientation.",
+    "出力サイズ {0} × {1} px（{2}枚を結合したわ）": "Output size {0} × {1} px (stitched from {2} images)",
+    "上へ移動": "Move up",
+    "下へ移動": "Move down",
+    "削除": "Delete",
+    "画像{0} → 画像{1}": "Image {0} → Image {1}",
+    "{0}／スクロール量 {1}px": "{0} / scrolled {1}px",
+    "進んだ行数": "Rows advanced",
+    "{0}行": "{0} rows",
+    "微調整": "Fine-tune",
+    "継ぎ目{0}の微調整": "Fine-tune seam {0}",
+    "画像ファイルが見つからなかったわ。": "No image files found.",
+    "{0}枚の画像から1枚に結合したわ。": "All done! Stitched {0} images into one.",
+    "順序は自動で並べ替えたのよ。": "The order was sorted automatically.",
+    "画像を1枚入れたわ。もう1枚入れれば結合できるのよ。": "One image added. Add one more and we can stitch!",
+    "順序を自動で並べ替えたわ。": "Sorted the order automatically.",
+    "順序はそのままで問題なさそうね。": "The order looks fine as it is.",
+    "継ぎ目を自動判定に戻したわ。": "Seams are back to the auto values.",
+    "切り取り位置を自動判定に戻したわ。": "Crop is back to the auto values.",
+    "画像の生成に失敗したわ。": "Couldn't generate the image.",
+    "{0}で保存したわ（{1}KB）。ダウンロードフォルダを確認してちょうだい。": "Saved as {0} ({1}KB). Check your Downloads folder!",
+    "結合結果を再作成したわ。今の設定が反映されているのよ。": "Rebuilt the result with the current settings.",
+    "この環境では共有できないわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。": "Sharing isn't available here. Open this in Chrome on your phone, or use \"Save as PNG\".",
+    "リンクレイド結果": "Link Raid result",
+    "共有したわ。": "Shared!",
+    "共有をやめたわね。": "Share cancelled.",
+    "この環境では共有できなかったわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。": "Couldn't share here. Open this in Chrome on your phone, or use \"Save as PNG\".",
+    "この環境ではコピーできないわ。PNGで保存して使ってちょうだい。": "Copying isn't available here. Save as PNG instead, please.",
+    "画像をコピーしたわ。そのまま貼り付けられるのよ。": "Image copied — paste it anywhere!",
+    "コピーできなかったわ。PNGで保存して使ってちょうだい。": "Couldn't copy. Save as PNG instead, please.",
+    "認識データではない応答": "Response was not recognition data",
+    "認識データが空": "Recognition data is empty",
+    "応答なし（タイムアウト）": "No response (timeout)",
+    "ダウンロード停止（タイムアウト）": "Download stalled (timeout)",
+    "{0}を取得できなかった（{1}）": "Couldn't fetch {0} ({1})",
+    "認識データ": "recognition data",
+    "同梱の認識データ": "bundled recognition data",
+    "CDNの認識データ": "CDN recognition data",
+    "抽出中…": "Extracting…",
+    "抽出しているわ…": "Extracting…",
+    "認識データを読み込んでいるわ…": "Loading recognition data…",
+    "OCRエンジンを読み込んでいるわ…": "Loading the OCR engine…",
+    "OCRを初期化しているわ…": "Initializing OCR…",
+    "OCRの準備": "OCR setup",
+    "ユーザ名の読み取り": "reading user names",
+    "{0}（{1}から {2}%）\n初回は少し時間がかかるのよ。": "{0} ({2}% from {1})\nThe first time takes a little while.",
+    "{0}（{1}%）\n初回は少し時間がかかるのよ。": "{0} ({1}%)\nThe first time takes a little while.",
+    "抽出しているわ…（{0}/{1}）": "Extracting… ({0}/{1})",
+    "{0}件抽出したわ。顔文字や記号は間違いやすいから、確認して直してちょうだい。": "Extracted {0} names! Kaomoji and symbols are easy to misread, so please check and fix them.",
+    "抽出できなかったわ。結合結果が正しくできているか、③の切り取り位置を確認してちょうだい。": "Couldn't extract anything. Check the stitched result and the crop in step 3, please.",
+    "抽出に失敗したわ（{0}で止まったのよ{1}）。\nMuseのアプリ内ではOCRの部品が読み込めないことがあるわ。その場合は、GitHub Pages版をブラウザ（ChromeやFirefox）で開いて抽出するか、Museアプリのチャットに画像を送って読み取りを頼んでちょうだい。\n通信環境も確認して、もう一度「抽出」を押してみてね。": "Extraction failed (it stopped at {0}{1}).\nInside the Muse app, the OCR parts may not load. In that case, open the GitHub Pages version in a browser (Chrome or Firefox) to extract, or send the image in the Muse app chat and ask for it to be read.\nCheck your connection too, and try \"Extract\" once more.",
+    "自動ではコピーできなかったわ。選択したから、手動でコピーしてちょうだい。": "Couldn't copy automatically. It's selected, so copy it manually, please.",
+    "コピーしたわ。そのまま貼り付けられるのよ。": "Copied — paste it anywhere!",
+    "テキストで保存したわ。ダウンロードフォルダを確認してちょうだい。": "Saved as text. Check your Downloads folder!",
+    "この環境では共有できないわ。スマホのChromeで開くか、「コピー」を使ってちょうだい。": "Sharing isn't available here. Open this in Chrome on your phone, or use \"Copy\".",
+    "この環境では共有できないわ。「コピー」を使ってちょうだい。": "Sharing isn't available here. Use \"Copy\", please.",
+    "この環境では共有できなかったわ。「コピー」を使ってちょうだい。": "Couldn't share here. Use \"Copy\", please."
+  };
+  var LANG = (function(){
+    var q = /[?&]lang=(ja|en)\b/.exec(location.search || "");
+    if (q) return q[1];
+    return /^ja\b/i.test(navigator.language || "") ? "ja" : "en";
+  })();
+  function t(ja, vars){
+    var str = (LANG === "en" && EN[ja]) ? EN[ja] : ja;
+    if (vars) vars.forEach(function(v, i){
+      str = str.split("{" + i + "}").join(String(v));
+    });
+    return str;
+  }
+  function applyStaticText(){
+    document.documentElement.lang = LANG;
+    document.title = t("リンクレイド リザルト結合");
+    $("langJa").setAttribute("aria-pressed", LANG === "ja" ? "true" : "false");
+    $("langEn").setAttribute("aria-pressed", LANG === "en" ? "true" : "false");
+    var walker = document.createTreeWalker(document.querySelector("main"),
+      NodeFilter.SHOW_TEXT, null);
+    var node;
+    while ((node = walker.nextNode())){
+      if (node._jaText === undefined) node._jaText = node.nodeValue;
+      var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(node._jaText);
+      var core = m[2];
+      node.nodeValue = m[1] + (LANG === "en" && EN[core] ? EN[core] : core) + m[3];
+    }
+    ["aria-label", "placeholder", "alt", "title"].forEach(function(attr){
+      document.querySelectorAll("main [" + attr + "]").forEach(function(el){
+        el._jaAttrs = el._jaAttrs || {};
+        if (el._jaAttrs[attr] === undefined) el._jaAttrs[attr] = el.getAttribute(attr);
+        var ja = el._jaAttrs[attr];
+        el.setAttribute(attr, LANG === "en" && EN[ja] ? EN[ja] : ja);
+      });
+    });
+  }
+  function setLang(lang){
+    if (lang === LANG) { applyStaticText(); return; }
+    LANG = lang;
+    applyStaticText();
+    // Dynamic areas are rebuilt in the new language; a notice written
+    // in the old language is dropped rather than left mixed.
+    state.notice = "";
+    setOcrMsg("");
+    if (!ocrBusy) $("extractBtn").textContent = t("抽出");
+    refreshAll();
+  }
+
   // A duplicated row (same icons, names and contribution numbers in both
   // shots) scores around 0.3-0.55; a different row that merely shares the
   // layout (buttons, dotted lines) scores 0.76 or more. The threshold sits
@@ -468,17 +678,17 @@
 
   function refreshSummaries(){
     var n = state.images.length;
-    $("summary1").textContent = n ? n + "枚" : "";
+    $("summary1").textContent = n ? t("{0}枚", [n]) : "";
     var warnSeams = state.seams.filter(function(s){ return s.level === "warn"; }).length;
     var s2 = $("summary2");
-    s2.textContent = n < 2 ? "2枚以上" :
-      (warnSeams ? "要確認 " + warnSeams + "件" :
-        (seamManual() ? "手動調整中" : "自動判定済み"));
+    s2.textContent = n < 2 ? t("2枚以上") :
+      (warnSeams ? t("要確認 {0}件", [warnSeams]) :
+        (seamManual() ? t("手動調整中") : t("自動判定済み")));
     s2.className = "panel-summary" + (warnSeams && n >= 2 ? " warn" : "");
-    $("summary3").textContent = n ? (adjustManual() ? "手動調整中" : "自動判定済み") : "未追加";
+    $("summary3").textContent = n ? (adjustManual() ? t("手動調整中") : t("自動判定済み")) : t("未追加");
     $("summary4").textContent = state.outputSize || "";
-    $("summary5").textContent = !n ? "未追加" :
-      ($("namesText").value.trim() ? "抽出済み" : "未抽出");
+    $("summary5").textContent = !n ? t("未追加") :
+      ($("namesText").value.trim() ? t("抽出済み") : t("未抽出"));
     syncOcrButtons();
     // Nothing to return to while the automatic values are still in place.
     $("seamAutoBtn").disabled = n < 2 || !seamManual();
@@ -493,13 +703,13 @@
       var img = new Image();
       img.onload = function(){
         var rec = {
-          id: state.nextId++, name: file.name || "画像", url: url, img: img,
+          id: state.nextId++, name: file.name || t("画像"), url: url, img: img,
           w: img.naturalWidth, h: img.naturalHeight, thumb: null
         };
         analyze(rec);
         resolve(rec);
       };
-      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("読み込めなかったわ: " + file.name)); };
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error(t("読み込めなかったわ: {0}", [file.name]))); };
       img.src = url;
     });
   }
@@ -822,7 +1032,7 @@
     pairs.forEach(function(pair, idx){
       var prev = state.images[idx], next = state.images[idx+1];
       var key = prev.id + ">" + next.id;
-      var k, status, level;
+      var k, status, statusVar, level;
       if (pair.strong){
         k = pair.strong.k;
         if (k === 0){ status = "同じ画面かもしれないわ"; level = "warn"; }
@@ -837,7 +1047,7 @@
             status = "1行進んだはずだけれど、重なりが一致しないわ";
             level = "warn";
           } else {
-            status = "スクロールバーの移動から" + k + "行と判定したわ";
+            status = "スクロールバーの移動から{0}行と判定したわ"; statusVar = k;
             level = "ok";
           }
         }
@@ -862,7 +1072,7 @@
         refined = { k: chosenK, dy: cand.refinedDy };
       }
       state.seams.push({
-        key: key, lag: pair.lag, kAuto: k, status: status, level: level,
+        key: key, lag: pair.lag, kAuto: k, status: status, statusVar: statusVar, level: level,
         score: pair.strong ? pair.strong.score : null,
         k: chosenK, adj: ov ? ov.adj : 0, refined: refined
       });
@@ -978,22 +1188,22 @@
 
     var warnings = [];
     if (!state.orderConfident && n > 1){
-      warnings.push("順序を自動では確定できなかったわ。①を開いて並びを確認してちょうだい。");
+      warnings.push(t("順序を自動では確定できなかったわ。①を開いて並びを確認してちょうだい。"));
     }
     state.seams.forEach(function(s, idx){
       if (seamDy(s) <= 4){
-        warnings.push("画像" + (idx+1) + "→" + (idx+2) + " のスクロール量がほぼ0よ。同じ画面が重なっていないか確認してちょうだい。");
+        warnings.push(t("画像{0}→{1} のスクロール量がほぼ0よ。同じ画面が重なっていないか確認してちょうだい。", [idx+1, idx+2]));
       } else if (s.level === "warn" && s.k === s.kAuto){
-        warnings.push("画像" + (idx+1) + "→" + (idx+2) + " は" + s.status + "。②を開いて確認してちょうだい。");
+        warnings.push(t("画像{0}→{1} は{2}。②を開いて確認してちょうだい。", [idx+1, idx+2, t(s.status, s.statusVar !== undefined ? [s.statusVar] : null)]));
       }
     });
     var aspects = state.images.map(function(r){ return r.w / r.h; });
     if (aspects.some(function(a){ return Math.abs(a - aspects[0]) / aspects[0] > 0.02; })){
-      warnings.push("画像の縦横比がそろっていないわ。同じ端末・同じ向きのスクリーンショットが前提なのよ。");
+      warnings.push(t("画像の縦横比がそろっていないわ。同じ端末・同じ向きのスクリーンショットが前提なのよ。"));
     }
     state.warnings = warnings;
     state.outputSize = W + " × " + totalH;
-    $("previewMeta").textContent = "出力サイズ " + W + " × " + totalH + " px（" + n + "枚を結合したわ）";
+    $("previewMeta").textContent = t("出力サイズ {0} × {1} px（{2}枚を結合したわ）", [W, totalH, n]);
     refreshSummaries();
     showMessage();
   }
@@ -1060,9 +1270,9 @@
       meta.appendChild(name); meta.appendChild(sub);
       li.appendChild(meta);
 
-      var up = mkBtn("↑", "上へ移動", idx === 0, function(){ move(idx, idx - 1); });
-      var down = mkBtn("↓", "下へ移動", idx === state.images.length - 1, function(){ move(idx, idx + 1); });
-      var del = mkBtn("✕", "削除", false, function(){ removeAt(idx); });
+      var up = mkBtn("↑", t("上へ移動"), idx === 0, function(){ move(idx, idx - 1); });
+      var down = mkBtn("↓", t("下へ移動"), idx === state.images.length - 1, function(){ move(idx, idx + 1); });
+      var del = mkBtn("✕", t("削除"), false, function(){ removeAt(idx); });
       del.classList.add("danger");
       li.appendChild(up); li.appendChild(down); li.appendChild(del);
 
@@ -1118,20 +1328,20 @@
       var box = document.createElement("div"); box.className = "seam";
       var head = document.createElement("div"); head.className = "seam-head";
       var title = document.createElement("span"); title.className = "seam-title";
-      title.textContent = "画像" + (idx + 1) + " → 画像" + (idx + 2);
+      title.textContent = t("画像{0} → 画像{1}", [idx + 1, idx + 2]);
       var status = document.createElement("span");
       status.className = "seam-status" + (seam.level === "ok" ? " ok" : seam.level === "warn" ? " warn" : "");
-      status.textContent = seam.status + "／スクロール量 " + Math.round(seamDy(seam)) + "px";
+      status.textContent = t("{0}／スクロール量 {1}px", [t(seam.status, seam.statusVar !== undefined ? [seam.statusVar] : null), Math.round(seamDy(seam))]);
       head.appendChild(title); head.appendChild(status);
       box.appendChild(head);
 
       var row1 = document.createElement("div"); row1.className = "rowctl";
-      var lab1 = document.createElement("label"); lab1.textContent = "進んだ行数";
+      var lab1 = document.createElement("label"); lab1.textContent = t("進んだ行数");
       row1.appendChild(lab1);
       var seg = document.createElement("div"); seg.className = "seg";
       [0, 1, 2, 3].forEach(function(k){
         var b = document.createElement("button");
-        b.type = "button"; b.textContent = k + "行";
+        b.type = "button"; b.textContent = t("{0}行", [k]);
         b.setAttribute("aria-pressed", seam.k === k ? "true" : "false");
         b.addEventListener("click", function(){
           state.seamOverrides[seam.key] = { k: k, adj: seam.adj };
@@ -1143,17 +1353,17 @@
       box.appendChild(row1);
 
       var row2 = document.createElement("div"); row2.className = "rowctl";
-      var lab2 = document.createElement("label"); lab2.textContent = "微調整";
+      var lab2 = document.createElement("label"); lab2.textContent = t("微調整");
       var range = document.createElement("input");
       range.type = "range"; range.min = -60; range.max = 60; range.step = 1; range.value = seam.adj;
-      range.setAttribute("aria-label", "継ぎ目" + (idx + 1) + "の微調整");
+      range.setAttribute("aria-label", t("継ぎ目{0}の微調整", [idx + 1]));
       var val = document.createElement("span"); val.className = "val";
       val.textContent = (seam.adj > 0 ? "+" : "") + seam.adj + "px";
       range.addEventListener("input", function(){
         seam.adj = parseInt(range.value, 10);
         val.textContent = (seam.adj > 0 ? "+" : "") + seam.adj + "px";
         state.seamOverrides[seam.key] = { k: seam.k, adj: seam.adj };
-        status.textContent = seam.status + "／スクロール量 " + Math.round(seamDy(seam)) + "px";
+        status.textContent = t("{0}／スクロール量 {1}px", [t(seam.status, seam.statusVar !== undefined ? [seam.statusVar] : null), Math.round(seamDy(seam))]);
         render();
       });
       row2.appendChild(lab2); row2.appendChild(range); row2.appendChild(val);
@@ -1198,7 +1408,7 @@
     var files = Array.prototype.filter.call(fileList, function(f){
       return f.type && f.type.indexOf("image/") === 0;
     });
-    if (!files.length){ setNotice("画像ファイルが見つからなかったわ。"); return; }
+    if (!files.length){ setNotice(t("画像ファイルが見つからなかったわ。")); return; }
     Promise.all(files.map(loadImageFile)).then(function(recs){
       state.images = state.images.concat(recs);
       clearNames(); // names from a previous result no longer apply
@@ -1206,10 +1416,10 @@
       // The point of adding images is the combined picture, so say that
       // it is done (and from how many) rather than merely that they arrived.
       if (state.images.length >= 2){
-        state.notice = state.images.length + "枚の画像から1枚に結合したわ。" +
-          (result.changed ? "順序は自動で並べ替えたのよ。" : "");
+        state.notice = t("{0}枚の画像から1枚に結合したわ。", [state.images.length]) +
+          (result.changed ? " " + t("順序は自動で並べ替えたのよ。") : "");
       } else {
-        state.notice = "画像を1枚入れたわ。もう1枚入れれば結合できるのよ。";
+        state.notice = t("画像を1枚入れたわ。もう1枚入れれば結合できるのよ。");
       }
       refreshAll();
       // After adding images, ① is the only accordion left open: images
@@ -1258,7 +1468,7 @@
   });
   $("autoSortBtn").addEventListener("click", function(){
     var result = autoOrder();
-    state.notice = result.changed ? "順序を自動で並べ替えたわ。" : "順序はそのままで問題なさそうね。";
+    state.notice = result.changed ? t("順序を自動で並べ替えたわ。") : t("順序はそのままで問題なさそうね。");
     refreshAll();
   });
 
@@ -1287,7 +1497,7 @@
   $("seamAutoBtn").addEventListener("click", function(){
     state.seamOverrides = {};
     computeSeams(); refreshSeams(); render();
-    setNotice("継ぎ目を自動判定に戻したわ。");
+    setNotice(t("継ぎ目を自動判定に戻したわ。"));
   });
   $("adjustAutoBtn").addEventListener("click", function(){
     state.headerFrac = ADJUST_DEFAULTS.headerFrac;
@@ -1298,7 +1508,7 @@
     $("maskOn").setAttribute("aria-pressed", "true");
     $("maskOff").setAttribute("aria-pressed", "false");
     refreshAll();
-    setNotice("切り取り位置を自動判定に戻したわ。");
+    setNotice(t("切り取り位置を自動判定に戻したわ。"));
   });
   $("blendRange").addEventListener("input", function(){
     state.blend = parseInt(this.value, 10);
@@ -1320,7 +1530,7 @@
   function download(type, ext, quality){
     var canvas = $("preview");
     canvas.toBlob(function(blob){
-      if (!blob){ setNotice("画像の生成に失敗したわ。"); return; }
+      if (!blob){ setNotice(t("画像の生成に失敗したわ。")); return; }
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = "linkraid_" + stamp() + "." + ext;
@@ -1328,14 +1538,14 @@
       a.click();
       a.remove();
       setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
-      setNotice(ext.toUpperCase() + "で保存したわ（" + Math.round(blob.size / 1024) + "KB）。ダウンロードフォルダを確認してちょうだい。");
+      setNotice(t("{0}で保存したわ（{1}KB）。ダウンロードフォルダを確認してちょうだい。", [ext.toUpperCase(), Math.round(blob.size / 1024)]));
     }, type, quality);
   }
   // The preview already follows ② and ③ as they are adjusted; this
   // rebuilds it on demand so there is no doubt the settings are in.
   $("remakeBtn").addEventListener("click", function(){
     computeSeams(); refreshSeams(); refreshAdjust(); render();
-    setNotice("結合結果を再作成したわ。今の設定が反映されているのよ。");
+    setNotice(t("結合結果を再作成したわ。今の設定が反映されているのよ。"));
   });
   // Start over for another result screen, back to exactly the state a
   // fresh page load would have: no images, automatic values, ① open,
@@ -1372,7 +1582,7 @@
     window.scrollTo(0, 0);
   });
   $("shareBtn").addEventListener("click", function(){
-    var unsupported = "この環境では共有できないわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。";
+    var unsupported = t("この環境では共有できないわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。");
     if (!navigator.share || !navigator.canShare){
       setNotice(unsupported);
       return;
@@ -1386,22 +1596,22 @@
       }
       var result;
       try {
-        result = navigator.share({ files: [file], title: "リンクレイド結果" });
+        result = navigator.share({ files: [file], title: t("リンクレイド結果") });
       } catch (e) {
         setNotice(unsupported);
         return;
       }
       Promise.resolve(result).then(function(){
-        setNotice("共有したわ。");
+        setNotice(t("共有したわ。"));
       }).catch(function(err){
-        if (err && err.name === "AbortError") setNotice("共有をやめたわね。");
-        else setNotice("この環境では共有できなかったわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。");
+        if (err && err.name === "AbortError") setNotice(t("共有をやめたわね。"));
+        else setNotice(t("この環境では共有できなかったわ。スマホのChromeで開くか、「PNGで保存」を使ってちょうだい。"));
       });
     }
     if (shareFile){ doShare(shareFile); return; }
     // Tapped before the prepared file was ready; convert now instead.
     $("preview").toBlob(function(blob){
-      if (!blob){ setNotice("画像の生成に失敗したわ。"); return; }
+      if (!blob){ setNotice(t("画像の生成に失敗したわ。")); return; }
       doShare(new File([blob], "linkraid_" + stamp() + ".png", { type: "image/png" }));
     }, "image/png");
   });
@@ -1409,15 +1619,15 @@
   $("dlJpeg").addEventListener("click", function(){ download("image/jpeg", "jpg", 0.92); });
   $("copyBtn").addEventListener("click", function(){
     if (!navigator.clipboard || typeof ClipboardItem === "undefined"){
-      setNotice("この環境ではコピーできないわ。PNGで保存して使ってちょうだい。");
+      setNotice(t("この環境ではコピーできないわ。PNGで保存して使ってちょうだい。"));
       return;
     }
     $("preview").toBlob(function(blob){
-      if (!blob){ setNotice("画像の生成に失敗したわ。"); return; }
+      if (!blob){ setNotice(t("画像の生成に失敗したわ。")); return; }
       navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).then(function(){
-        setNotice("画像をコピーしたわ。そのまま貼り付けられるのよ。");
+        setNotice(t("画像をコピーしたわ。そのまま貼り付けられるのよ。"));
       }).catch(function(){
-        setNotice("コピーできなかったわ。PNGで保存して使ってちょうだい。");
+        setNotice(t("コピーできなかったわ。PNGで保存して使ってちょうだい。"));
       });
     }, "image/png");
   });
@@ -1503,10 +1713,10 @@
     var text = $("namesText").value;
     if (!text) return;
     $("namesText").value = text.split("\n").map(function(line, i){
-      var name = line.replace(/^\s*\d{1,3}位[:：]\s?/, "");
+      var name = line.replace(/^\s*\d{1,3}(?:位[:：]|[:：])\s?/, "");
       if (!on) return name;
       var rank = (i + 1 < 10 ? "0" : "") + (i + 1);
-      return rank + "位：" + name;
+      return rank + (LANG === "en" ? ": " : "位：") + name;
     }).join("\n");
     syncOcrButtons();
   }
@@ -1994,14 +2204,14 @@
           head.push(bytes[i]);
         }
         if (head.length >= 2 && (head[0] !== 0x1f || head[1] !== 0x8b)){
-          throw new Error("認識データではない応答");
+          throw new Error(t("認識データではない応答"));
         }
       }
       if (!resp.body || !resp.body.getReader){
         armStall();
         return resp.arrayBuffer().then(function(buf){
           clearTimers();
-          if (buf.byteLength < 2) throw new Error("認識データが空");
+          if (buf.byteLength < 2) throw new Error(t("認識データが空"));
           checkHead(new Uint8Array(buf.slice(0, 2)));
           onBytes(buf.byteLength, total || buf.byteLength);
         });
@@ -2012,7 +2222,7 @@
         return reader.read().then(function(r){
           if (r.done){
             clearTimers();
-            if (head.length < 2) throw new Error("認識データが空");
+            if (head.length < 2) throw new Error(t("認識データが空"));
             onBytes(received, total || received);
             return;
           }
@@ -2032,8 +2242,8 @@
       });
     }).catch(function(err){
       clearTimers();
-      if (timedOut === "header") throw new Error("応答なし（タイムアウト）");
-      if (timedOut === "stall") throw new Error("ダウンロード停止（タイムアウト）");
+      if (timedOut === "header") throw new Error(t("応答なし（タイムアウト）"));
+      if (timedOut === "stall") throw new Error(t("ダウンロード停止（タイムアウト）"));
       throw err;
     });
   }
@@ -2079,8 +2289,8 @@
       active = false;
       aborts.forEach(function(fn){ fn(); });
       var detail = err && err.message ? err.message : String(err);
-      throw new Error((opts.sourceLabel || "認識データ") +
-        "を取得できなかった（" + detail + "）");
+      throw new Error(t("{0}を取得できなかった（{1}）",
+        [opts.sourceLabel || t("認識データ"), detail]));
     });
   }
 
@@ -2139,7 +2349,7 @@
       }, {
         headerTimeoutMs: 5000,
         stallTimeoutMs: 10000,
-        sourceLabel: "同梱の認識データ"
+        sourceLabel: t("同梱の認識データ")
       }).then(function(){
         return createOcrWorker(localBase, 30000);
       }).catch(function(){
@@ -2152,7 +2362,7 @@
         return prefetchLangData(cdnLangUrl, {
           headerTimeoutMs: 15000,
           stallTimeoutMs: 20000,
-          sourceLabel: "CDNの認識データ",
+          sourceLabel: t("CDNの認識データ"),
           source: "CDN"
         }).then(function(){
           return createOcrWorker(null, 45000);
@@ -2165,33 +2375,35 @@
   $("extractBtn").addEventListener("click", function(){
     if (ocrBusy || !state.images.length) return;
     ocrBusy = true;
-    $("extractBtn").textContent = "抽出中…";
+    $("extractBtn").textContent = t("抽出中…");
     syncOcrButtons();
-    setOcrMsg("抽出しているわ…");
+    setOcrMsg(t("抽出しているわ…"));
     // Name each startup stage instead of showing one percentage that
     // resets to 0% at every stage; only the data download has a
     // meaningful percentage.
     var stageText = {
-      "downloading language traineddata": "認識データを読み込んでいるわ…",
-      "loading tesseract core": "OCRエンジンを読み込んでいるわ…",
-      "initializing tesseract": "OCRを初期化しているわ…",
-      "loading language traineddata": "認識データを読み込んでいるわ…",
-      "initializing api": "OCRを初期化しているわ…"
+      "downloading language traineddata": t("認識データを読み込んでいるわ…"),
+      "loading tesseract core": t("OCRエンジンを読み込んでいるわ…"),
+      "initializing tesseract": t("OCRを初期化しているわ…"),
+      "loading language traineddata": t("認識データを読み込んでいるわ…"),
+      "initializing api": t("OCRを初期化しているわ…")
     };
     // Remember where it stopped, so a failure can say which stage and
     // why instead of a bare「失敗したわ」. Inside the Muse app the OCR
     // parts (worker / wasm / bundled data) may be blocked outright;
     // the page cannot call Muse's own reading, so the message points
     // to a browser or to sending the picture in chat instead.
-    var ocrStage = "OCRの準備";
+    var ocrStage = t("OCRの準備");
     ocrProgressCb = function(m){
       var label = stageText[m.status];
       if (!label) return;
-      ocrStage = label.replace(/しているわ…$/, "");
+      ocrStage = label.replace(/しているわ…$/, "").replace(/…$/, "");
       if (m.status === "downloading language traineddata"){
-        setOcrMsg(label + "（" + (m.source ? m.source + "から " : "") +
-          Math.round((m.progress || 0) * 100) + "%）\n" +
-          "初回は少し時間がかかるのよ。");
+        setOcrMsg(m.source
+          ? t("{0}（{1}から {2}%）\n初回は少し時間がかかるのよ。",
+              [label, m.source, Math.round((m.progress || 0) * 100)])
+          : t("{0}（{1}%）\n初回は少し時間がかかるのよ。",
+              [label, Math.round((m.progress || 0) * 100)]));
       } else {
         setOcrMsg(label);
       }
@@ -2207,8 +2419,8 @@
       var chain = worker.setParameters({ tessedit_pageseg_mode: basePsm });
       cells.forEach(function(cell, i){
         chain = chain.then(function(){
-          ocrStage = "ユーザ名の読み取り";
-          setOcrMsg("抽出しているわ…（" + (i + 1) + "/" + cells.length + "）");
+          ocrStage = t("ユーザ名の読み取り");
+          setOcrMsg(t("抽出しているわ…（{0}/{1}）", [i + 1, cells.length]));
           // Read each name at both thresholds and keep the reading
           // with the higher confidence (an empty reading counts as
           // -1). This doubles the recognitions, but a garbled name
@@ -2231,25 +2443,23 @@
     }).then(function(){
       $("namesText").value = names.map(function(name, i){
         if (!state.rankPrefix) return name;
-        return (i + 1 < 10 ? "0" : "") + (i + 1) + "位：" + name;
+        return (i + 1 < 10 ? "0" : "") + (i + 1) + (LANG === "en" ? ": " : "位：") + name;
       }).join("\n");
       var read = names.filter(function(n){ return n; }).length;
       if (read){
-        setOcrMsg(read + "件抽出したわ。顔文字や記号は間違いやすいから、確認して直してちょうだい。", "ok");
+        setOcrMsg(t("{0}件抽出したわ。顔文字や記号は間違いやすいから、確認して直してちょうだい。", [read]), "ok");
       } else {
-        setOcrMsg("抽出できなかったわ。結合結果が正しくできているか、③の切り取り位置を確認してちょうだい。", "warn");
+        setOcrMsg(t("抽出できなかったわ。結合結果が正しくできているか、③の切り取り位置を確認してちょうだい。"), "warn");
       }
     }).catch(function(err){
       var detail = err && err.message ? String(err.message) : String(err || "");
       detail = detail.replace(/\s+/g, " ").slice(0, 120);
-      setOcrMsg("抽出に失敗したわ（" + ocrStage + "で止まったのよ" +
-        (detail ? "：" + detail : "") + "）。\n" +
-        "Museのアプリ内ではOCRの部品が読み込めないことがあるわ。その場合は、GitHub Pages版をブラウザ（ChromeやFirefox）で開いて抽出するか、Museアプリのチャットに画像を送って読み取りを頼んでちょうだい。\n" +
-        "通信環境も確認して、もう一度「抽出」を押してみてね。", "warn");
+      setOcrMsg(t("抽出に失敗したわ（{0}で止まったのよ{1}）。\nMuseのアプリ内ではOCRの部品が読み込めないことがあるわ。その場合は、GitHub Pages版をブラウザ（ChromeやFirefox）で開いて抽出するか、Museアプリのチャットに画像を送って読み取りを頼んでちょうだい。\n通信環境も確認して、もう一度「抽出」を押してみてね。",
+        [ocrStage, detail ? (LANG === "en" ? ": " : "：") + detail : ""]), "warn");
     }).then(function(){
       ocrBusy = false;
       ocrProgressCb = null;
-      $("extractBtn").textContent = "抽出";
+      $("extractBtn").textContent = t("抽出");
       syncOcrButtons();
       refreshSummaries();
     });
@@ -2261,11 +2471,11 @@
     function fallback(){
       $("namesText").focus();
       $("namesText").select();
-      setOcrMsg("自動ではコピーできなかったわ。選択したから、手動でコピーしてちょうだい。", "warn");
+      setOcrMsg(t("自動ではコピーできなかったわ。選択したから、手動でコピーしてちょうだい。"), "warn");
     }
     if (!navigator.clipboard || !navigator.clipboard.writeText){ fallback(); return; }
     navigator.clipboard.writeText(text).then(function(){
-      setOcrMsg("コピーしたわ。そのまま貼り付けられるのよ。", "ok");
+      setOcrMsg(t("コピーしたわ。そのまま貼り付けられるのよ。"), "ok");
     }).catch(fallback);
   });
 
@@ -2282,31 +2492,34 @@
     a.click();
     a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
-    setOcrMsg("テキストで保存したわ。ダウンロードフォルダを確認してちょうだい。", "ok");
+    setOcrMsg(t("テキストで保存したわ。ダウンロードフォルダを確認してちょうだい。"), "ok");
   });
 
   $("shareNamesBtn").addEventListener("click", function(){
     var text = $("namesText").value;
     if (!text.trim()) return;
     if (!navigator.share){
-      setOcrMsg("この環境では共有できないわ。スマホのChromeで開くか、「コピー」を使ってちょうだい。", "warn");
+      setOcrMsg(t("この環境では共有できないわ。スマホのChromeで開くか、「コピー」を使ってちょうだい。"), "warn");
       return;
     }
     var result;
     try {
       result = navigator.share({ text: text });
     } catch (e) {
-      setOcrMsg("この環境では共有できないわ。「コピー」を使ってちょうだい。", "warn");
+      setOcrMsg(t("この環境では共有できないわ。「コピー」を使ってちょうだい。"), "warn");
       return;
     }
     Promise.resolve(result).then(function(){
-      setOcrMsg("共有したわ。", "ok");
+      setOcrMsg(t("共有したわ。"), "ok");
     }).catch(function(err){
-      if (err && err.name === "AbortError") setOcrMsg("共有をやめたわね。");
-      else setOcrMsg("この環境では共有できなかったわ。「コピー」を使ってちょうだい。", "warn");
+      if (err && err.name === "AbortError") setOcrMsg(t("共有をやめたわね。"));
+      else setOcrMsg(t("この環境では共有できなかったわ。「コピー」を使ってちょうだい。"), "warn");
     });
   });
 
+  $("langJa").addEventListener("click", function(){ setLang("ja"); });
+  $("langEn").addEventListener("click", function(){ setLang("en"); });
+  applyStaticText();
   refreshAll();
 })();
 </script>
